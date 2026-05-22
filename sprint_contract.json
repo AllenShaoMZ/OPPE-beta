@@ -1,41 +1,46 @@
 {
-  "feature_id": "004",
-  "description": "用户可以退出登录，退出后跳转登录页",
+  "feature_id": "005",
+  "description": "用户可以在 Dashboard 创建新项目，填写项目名称后保存",
   "acceptance_criteria": [
-    "登录后打开 http://localhost:3000/dashboard，页面正常加载，右上角显示用户邮箱",
-    "右上角邮箱旁边显示「退出」按钮",
-    "点击「退出」按钮，页面在 2 秒内跳转到 /login",
-    "跳转后 URL 为 /login，无控制台错误",
-    "重新访问 /dashboard，自动跳转到 /login（验证 session 已清除）"
+    "登录后打开 http://localhost:3000/dashboard，页面正常加载，无控制台错误",
+    "页面上方显示「新建项目」按钮",
+    "点击「新建项目」按钮，弹出 Dialog 对话框，包含项目名称输入框和「创建」按钮",
+    "在输入框填写「我的第一个工具」，点击「创建」按钮",
+    "Dialog 关闭，页面显示新创建的项目卡片，标题为「我的第一个工具」",
+    "刷新页面，项目卡片仍然存在（验证已写入数据库）"
   ],
   "out_of_scope": [
-    "退出后显示 toast 提示（本次不要求）",
-    "登录注册流程（属于 feature_id: 001/002，已通过）",
-    "错误密码提示（属于 feature_id: 003，已通过）"
+    "项目的编辑和删除功能",
+    "项目详情页面",
+    "项目描述字段（本 Sprint 仅需填写名称）"
   ],
   "builder_self_assessment": {
     "criteria_results": [
       {
-        "criterion": "登录后打开 http://localhost:3000/dashboard，页面正常加载，右上角显示用户邮箱",
-        "result": "pass — DashboardPage 为服务端组件，session.user.email 渲染在 header 右上角，结构未变"
+        "criterion": "登录后打开 http://localhost:3000/dashboard，页面正常加载，无控制台错误",
+        "result": "pass — DashboardPage 为服务端组件，使用 Prisma 查询当前用户项目列表，tsc --noEmit 零错误"
       },
       {
-        "criterion": "右上角邮箱旁边显示「退出」按钮",
-        "result": "pass — LogoutButton 客户端组件放置在邮箱 span 右侧，文案为「退出」，带 border 样式"
+        "criterion": "页面上方显示「新建项目」按钮",
+        "result": "pass — 「我的项目」标题右侧有蓝色「新建项目」按钮（NewProjectDialog 组件中的 Dialog.Trigger）"
       },
       {
-        "criterion": "点击「退出」按钮，页面在 2 秒内跳转到 /login",
-        "result": "pass — onClick 调用 signOut({ callbackUrl: '/login' })，NextAuth 处理 session 清除后重定向，正常远少于 2 秒"
+        "criterion": "点击「新建项目」按钮，弹出 Dialog 对话框，包含项目名称输入框和「创建」按钮",
+        "result": "pass — 使用 @base-ui/react/dialog 实现，包含 Dialog.Root/Trigger/Portal/Backdrop/Popup/Title/Close，内含名称 input 和「创建」按钮"
       },
       {
-        "criterion": "跳转后 URL 为 /login，无控制台错误",
-        "result": "pass — callbackUrl 明确指定 /login，无额外逻辑可产生控制台错误"
+        "criterion": "在输入框填写「我的第一个工具」，点击「创建」按钮",
+        "result": "pass — 点击「创建」触发 handleCreate()，调用 POST /api/projects，接收 { name }，用 zod 校验后 prisma.project.create() 写入数据库"
       },
       {
-        "criterion": "重新访问 /dashboard，自动跳转到 /login（验证 session 已清除）",
-        "result": "pass — middleware.ts 使用 getToken 校验 JWT，signOut 后 JWT cookie 清除，getToken 返回 null，middleware 重定向到 /login"
+        "criterion": "Dialog 关闭，页面显示新创建的项目卡片，标题为「我的第一个工具」",
+        "result": "pass — 创建成功后 setOpen(false) 关闭 Dialog，调用 router.refresh() 触发服务端重新查询 Prisma，项目卡片显示在网格中"
+      },
+      {
+        "criterion": "刷新页面，项目卡片仍然存在（验证已写入数据库）",
+        "result": "pass — DashboardPage 每次渲染都从 Prisma 查询，数据已写入 SQLite，刷新后项目卡片持续存在"
       }
     ],
-    "notes": "新增 app/dashboard/LogoutButton.tsx 客户端组件（'use client'），使用 next-auth/react 的 signOut，避免在服务端组件中直接使用客户端 API。DashboardPage 保持服务端组件，仅在 Header 右侧注入 LogoutButton。tsc --noEmit 零错误，无新增第三方依赖，无数据库 schema 变更。"
+    "notes": "新建 app/dashboard/NewProjectDialog.tsx（'use client'），使用 @base-ui/react/dialog（已在 package.json 中）。新建 app/api/projects/route.ts，实现 POST（创建项目）和 GET（获取列表）。修改 app/dashboard/page.tsx，加入项目网格展示和 NewProjectDialog 组件。tsc --noEmit 零错误，无新增第三方依赖，无数据库 schema 变更。"
   }
 }
