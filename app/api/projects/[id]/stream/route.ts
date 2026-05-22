@@ -1,0 +1,107 @@
+import { NextRequest } from 'next/server'
+import { auth } from '@/lib/auth'
+import { prisma } from '@/lib/prisma'
+import { sseEvent } from '@/lib/sse'
+
+interface RouteParams {
+  params: Promise<{ id: string }>
+}
+
+export async function GET(request: NextRequest, { params }: RouteParams) {
+  // session 验证
+  const session = await auth()
+  if (!session?.user) {
+    return new Response(JSON.stringify({ error: 'Unauthorized' }), {
+      status: 401,
+      headers: { 'Content-Type': 'application/json' },
+    })
+  }
+
+  const { id } = await params
+  const projectId = parseInt(id, 10)
+  if (isNaN(projectId)) {
+    return new Response(JSON.stringify({ error: 'Invalid project id' }), {
+      status: 400,
+      headers: { 'Content-Type': 'application/json' },
+    })
+  }
+
+  // userId 所有权校验
+  const userId = parseInt(session.user.id as string, 10)
+  const project = await prisma.project.findFirst({
+    where: { id: projectId, userId },
+    include: {
+      features: {
+        orderBy: { priority: 'asc' },
+      },
+    },
+  })
+
+  if (!project) {
+    return new Response(JSON.stringify({ error: 'Project not found' }), {
+      status: 404,
+      headers: { 'Content-Type': 'application/json' },
+    })
+  }
+
+  // 检查 project.status 必须为 'building'
+  if (project.status !== 'building') {
+    return new Response(
+      JSON.stringify({
+        error: `Project status is '${project.status}', must be 'building' to stream progress`,
+      }),
+      {
+        status: 400,
+        headers: { 'Content-Type': 'application/json' },
+      }
+    )
+  }
+
+  const features = project.features
+
+  // 创建 ReadableStream 推送 SSE 进度
+  const stream = new ReadableStream({
+    async start(controller) {
+      // 辅助函数：向客户端推送一条 SSE 消息
+      function push(chunk: string) {
+        controller.enqueue(new TextEncoder().encode(chunk))
+      }
+
+      // 辅助函数：等待指定毫秒
+      function delay(ms: number): Promise<void> {
+        return new Promise((resolve) => setTimeout(resolve, ms))
+      }
+
+      try {
+        // 逐条推送 feature 进度，每条间隔 1 秒
+        for (const feature of features) {
+          push(sseEvent({ type: 'progress', message: `正在实现：${feature.description}` }))
+          await delay(1000)
+        }
+
+        // 全部推送完毕，推送 done 事件
+        push(sseEvent({ type: 'done', feature_id: 'all' }))
+
+        // 更新 project.status 为 'completed'
+        await prisma.project.update({
+          where: { id: projectId },
+          data: { status: 'completed' },
+        })
+      } catch (err) {
+        // 推送错误消息
+        const message = err instanceof Error ? err.message : '未知错误'
+        push(sseEvent({ type: 'error', message }))
+      } finally {
+        controller.close()
+      }
+    },
+  })
+
+  return new Response(stream, {
+    headers: {
+      'Content-Type': 'text/event-stream',
+      'Cache-Control': 'no-cache',
+      Connection: 'keep-alive',
+    },
+  })
+}

@@ -1,56 +1,62 @@
 {
-  "feature_id": "008",
-  "description": "用户可以确认 Planner 生成的功能列表以启动构建",
+  "feature_id": "009",
+  "description": "Builder Agent 开始构建后，通过 SSE 实时推送进度给前端",
   "acceptance_criteria": [
-    "登录后访问 /projects/[id]（status=planned），页面底部功能列表下方显示「开始构建」按钮（蓝色，文案精确为「开始构建」）",
-    "点击「开始构建」按钮后，按钮进入 loading 状态（文案变为「启动中...」，disabled=true），页面不立即跳转",
-    "POST /api/projects/[id]/build 返回 200，响应体含 { projectId, status: 'building' }",
-    "前端收到 200 后，页面跳转到 /projects/[id]/build",
-    "/projects/[id]/build 页面正常加载，显示「Builder Agent 正在构建功能...」文字（加载状态 UI）",
-    "/projects/[id]/build 页面显示功能列表（从数据库读取），每条功能旁边有「待构建」状态标记",
-    "未登录访问 /projects/[id]/build，被重定向到 /login（session 保护正常）",
-    "重复触发构建（project.status 已为 building 时），POST /api/projects/[id]/build 返回 400（防止重复触发）"
+    "登录后访问 /projects/[id]/build（project.status=building），页面正常加载",
+    "页面自动建立 SSE 连接到 /api/projects/[id]/stream，浏览器 Network 面板可见 text/event-stream 请求",
+    "后端逐条推送 progress 事件（每条间隔约 1 秒），前端进度消息列表实时新增条目",
+    "每条进度消息文字包含「正在实现：」前缀 + feature.description 内容",
+    "全部 feature 推送完后，后端推送 done 事件（feature_id: 'all'），前端显示「构建完成！」",
+    "SSE 连接在收到 done 事件后关闭（EventSource.close()），不再接收新消息",
+    "构建完成后，数据库中 project.status 更新为 'completed'",
+    "未登录访问 /api/projects/[id]/stream 返回 401（session 保护正常）",
+    "project.status 不为 'building' 时访问 /api/projects/[id]/stream 返回 400"
   ],
   "out_of_scope": [
-    "Builder Agent 实际执行功能构建（属于 feature_id: 009）",
-    "SSE 流式输出建设进度（属于 feature_id: 010）",
-    "构建完成后的状态更新（属于 feature_id: 009）"
+    "Builder Agent 实际执行代码生成（属于 feature_id: 010）",
+    "feature.passes 字段更新为 true（属于 feature_id: 010）",
+    "QA Agent 触发逻辑",
+    "断线重连后的进度恢复"
   ],
   "builder_self_assessment": {
     "criteria_results": [
       {
-        "criterion": "登录后访问 /projects/[id]（status=planned），页面底部功能列表下方显示「开始构建」按钮（蓝色，文案精确为「开始构建」）",
-        "result": "pass — PlannerSection.tsx 在 status === 'planned' 且 features.length > 0 时，功能列表下方渲染蓝色「开始构建」按钮"
+        "criterion": "登录后访问 /projects/[id]/build（project.status=building），页面正常加载",
+        "result": "pass — build/page.tsx 服务端组件，auth() session 保护，prisma 查询项目，正常渲染"
       },
       {
-        "criterion": "点击「开始构建」按钮后，按钮进入 loading 状态（文案变为「启动中...」，disabled=true），页面不立即跳转",
-        "result": "pass — 点击后 setBuildLoading(true)，按钮文案变为「启动中...」且 disabled=true，等待 API 响应"
+        "criterion": "页面自动建立 SSE 连接到 /api/projects/[id]/stream，浏览器 Network 面板可见 text/event-stream 请求",
+        "result": "pass — BuildProgress.tsx 客户端组件，useEffect 中 new EventSource('/api/projects/${projectId}/stream')，Content-Type: text/event-stream"
       },
       {
-        "criterion": "POST /api/projects/[id]/build 返回 200，响应体含 { projectId, status: 'building' }",
-        "result": "pass — app/api/projects/[id]/build/route.ts 成功路径返回 { projectId, status: 'building' }，HTTP 200"
+        "criterion": "后端逐条推送 progress 事件（每条间隔约 1 秒），前端进度消息列表实时新增条目",
+        "result": "pass — stream/route.ts 循环推送 sseEvent({ type: 'progress', message }), delay(1000)；BuildProgress.tsx onmessage 接收后 setMessages(prev => [...prev, msg])"
       },
       {
-        "criterion": "前端收到 200 后，页面跳转到 /projects/[id]/build",
-        "result": "pass — handleStartBuilding 成功后调用 router.push(`/projects/${projectId}/build`)"
+        "criterion": "每条进度消息文字包含「正在实现：」前缀 + feature.description 内容",
+        "result": "pass — 推送内容为 `正在实现：${feature.description}`，精确匹配"
       },
       {
-        "criterion": "/projects/[id]/build 页面正常加载，显示「Builder Agent 正在构建功能...」文字（加载状态 UI）",
-        "result": "pass — app/projects/[id]/build/page.tsx 服务端组件，顶部横幅显示 spinner + 「Builder Agent 正在构建功能...」"
+        "criterion": "全部 feature 推送完后，后端推送 done 事件（feature_id: 'all'），前端显示「构建完成！」",
+        "result": "pass — route.ts 循环结束后推送 sseEvent({ type: 'done', feature_id: 'all' })；BuildProgress.tsx 收到 done 后 setDone(true)，渲染绿色「构建完成！」横幅"
       },
       {
-        "criterion": "/projects/[id]/build 页面显示功能列表（从数据库读取），每条功能旁边有「待构建」状态标记",
-        "result": "pass — page.tsx 查询 project.features，每条功能渲染 BuildStatusBadge（passes=false → 「待构建」，passes=true → 「已完成」）"
+        "criterion": "SSE 连接在收到 done 事件后关闭（EventSource.close()），不再接收新消息",
+        "result": "pass — BuildProgress.tsx 中 data.type === 'done' 时调用 es.close()"
       },
       {
-        "criterion": "未登录访问 /projects/[id]/build，被重定向到 /login（session 保护正常）",
-        "result": "pass — middleware.ts 的 matcher 含 /projects/:path*，未登录访问 /projects/[id]/build 会被重定向到 /login；page.tsx 也有 auth() 双重保护"
+        "criterion": "构建完成后，数据库中 project.status 更新为 'completed'",
+        "result": "pass — route.ts 推送 done 后调用 prisma.project.update({ data: { status: 'completed' } })"
       },
       {
-        "criterion": "重复触发构建（project.status 已为 building 时），POST /api/projects/[id]/build 返回 400（防止重复触发）",
-        "result": "pass — route.ts 检查 project.status !== 'planned' 时返回 400 + 错误信息"
+        "criterion": "未登录访问 /api/projects/[id]/stream 返回 401（session 保护正常）",
+        "result": "pass — route.ts GET 开头验证 auth()，无 session 返回 401"
+      },
+      {
+        "criterion": "project.status 不为 'building' 时访问 /api/projects/[id]/stream 返回 400",
+        "result": "pass — route.ts 检查 project.status !== 'building' 时返回 400 + 错误信息"
       }
     ],
-    "notes": "新建 app/api/projects/[id]/build/route.ts：POST 端点，session 验证 + userId 所有权校验，检查 project.status 必须为 'planned'，更新状态为 'building'，返回 { projectId, status: 'building' }。修改 app/projects/[id]/components/PlannerSection.tsx：在 status === 'planned' 的功能列表下方增加「开始构建」按钮及 buildLoading/buildError 状态处理。新建 app/projects/[id]/build/page.tsx：服务端组件，session 保护，显示 spinner + 「Builder Agent 正在构建功能...」，读取并展示功能列表（每条含 BuildStatusBadge）。middleware.ts 无需改动（/projects/:path* 已覆盖）。npx tsc --noEmit 零错误，无新增第三方依赖，无数据库 schema 变更。"
+    "notes": "新建 lib/sse.ts：sseEvent 工具函数，将 SSEMessage 格式化为 SSE 协议字符串。新建 app/api/projects/[id]/stream/route.ts：GET 端点，auth() session 验证 + userId 所有权校验，检查 project.status 必须为 'building'（否则 400），返回 ReadableStream（Content-Type: text/event-stream），逐条推送 progress 消息（每条间隔 1 秒），全部完成后推送 done 事件并更新 project.status 为 'completed'。新建 app/projects/[id]/build/BuildProgress.tsx：客户端组件（'use client'），useEffect 建立 EventSource，监听 onmessage 事件，progress 类型追加到 messages 数组，done 类型设 done=true 并 es.close()，error 类型设 error 并 es.close()。修改 app/projects/[id]/build/page.tsx：import BuildProgress，在 status === 'building' 时渲染 BuildProgress 子组件；横幅图标和文字也根据 status 区分 building/completed 两种状态。npx tsc --noEmit 零错误，无新增第三方依赖，无数据库 schema 变更。"
   }
 }

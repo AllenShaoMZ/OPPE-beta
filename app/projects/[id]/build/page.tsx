@@ -1,6 +1,7 @@
 import { auth } from '@/lib/auth'
 import { redirect, notFound } from 'next/navigation'
 import { prisma } from '@/lib/prisma'
+import BuildProgress from './BuildProgress'
 
 interface BuildPageProps {
   params: Promise<{ id: string }>
@@ -79,30 +80,44 @@ export default async function BuildPage({ params }: BuildPageProps) {
         {/* 构建状态横幅 */}
         <div className="bg-white rounded-xl border border-blue-200 shadow-sm p-6 mb-6 flex items-center gap-4">
           <div className="shrink-0">
-            <svg
-              className="animate-spin h-8 w-8 text-blue-600"
-              xmlns="http://www.w3.org/2000/svg"
-              fill="none"
-              viewBox="0 0 24 24"
-            >
-              <circle
-                className="opacity-25"
-                cx="12"
-                cy="12"
-                r="10"
+            {project.status === 'building' ? (
+              <svg
+                className="animate-spin h-8 w-8 text-blue-600"
+                xmlns="http://www.w3.org/2000/svg"
+                fill="none"
+                viewBox="0 0 24 24"
+              >
+                <circle
+                  className="opacity-25"
+                  cx="12"
+                  cy="12"
+                  r="10"
+                  stroke="currentColor"
+                  strokeWidth="4"
+                />
+                <path
+                  className="opacity-75"
+                  fill="currentColor"
+                  d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"
+                />
+              </svg>
+            ) : (
+              <svg
+                className="h-8 w-8 text-green-500"
+                fill="none"
+                viewBox="0 0 24 24"
                 stroke="currentColor"
-                strokeWidth="4"
-              />
-              <path
-                className="opacity-75"
-                fill="currentColor"
-                d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"
-              />
-            </svg>
+                strokeWidth={2}
+              >
+                <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+              </svg>
+            )}
           </div>
           <div>
             <h1 className="text-base font-semibold text-gray-900">
-              Builder Agent 正在构建功能...
+              {project.status === 'building'
+                ? 'Builder Agent 正在构建功能...'
+                : 'Builder Agent 构建完成'}
             </h1>
             <p className="text-sm text-gray-500 mt-0.5">
               {project.name}
@@ -154,6 +169,11 @@ export default async function BuildPage({ params }: BuildPageProps) {
             </ul>
           )}
         </div>
+
+        {/* SSE 实时进度（仅 building 状态时渲染） */}
+        {project.status === 'building' && (
+          <BuildProgress projectId={projectId} />
+        )}
       </main>
     </div>
   )
