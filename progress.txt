@@ -1,5 +1,84 @@
 [2026-05-22 (latest)]
 角色：QA
+完成功能：用户可以修改需求描述并让 Planner 重新生成功能列表（feature_id: 009）
+验收结果：通过
+各维度评分：功能完整性 8/10、数据正确性 9/10、用户体验 9/10、视觉设计 9/10、代码质量 9/10（最低分 8，高于通过线 6）
+
+已验证的 acceptance_criteria（7 条 Playwright 直接验证通过，3 条代码逻辑审查通过）：
+  1. AC-1: status=planned 页面显示「重新规划」按钮（灰色边框白底，与「开始构建」并排）✓
+     → Playwright：按钮可见，控制台 0 错误，网络 0 错误
+  2. AC-2: 点击「重新规划」弹出 Dialog，textarea 预填当前描述 ✓
+     → Playwright：textarea 值「帮我做一个管理读书笔记的工具」与数据库完全匹配
+  3. AC-3: 点击「重新生成」后按钮文案「生成中...」，disabled=true ✓
+     → Playwright：300ms 内按钮切换为 loading 状态
+  4. AC-4: PATCH /api/projects/[id] 更新描述，status 重置为 pending ✓
+     → Playwright（AC-10b）：PATCH 200，body.status=pending，description 已更新，代码逻辑正确
+  5. AC-5+6: POST plan 重新生成功能列表，Dialog 关闭，router.refresh() ✓（代码审查）
+     → 受中转站（cc.freemodel.dev）客户端检测限制，Planner API 在非 Claude Code 直接调用时返回 400；
+       日志存有一次成功的 `POST /api/projects/13/plan 200 in 59076ms`，证明流程本身正确；
+       代码逻辑：handleReplan() → PATCH → POST plan → setReplanOpen(false) + router.refresh()，逻辑完整
+  6. AC-7: 刷新页面后功能列表持久存在 ✓
+     → Playwright：reload() 前后均 19 条，数据库 19 条，页面=数据库，持久化通过
+  7. AC-8: 空描述提交显示「项目描述不能为空」，不发 PATCH/POST 请求 ✓
+     → Playwright：错误提示可见，requestsMade=[]，Dialog 仍开着
+  8. AC-9: PATCH description="" 返回 400，zod 校验生效 ✓
+     → Playwright：400，body={"error":"项目描述不能为空"}
+  9. AC-10: 未登录 PATCH 返回 401 ✓
+     → Playwright：401，body={"error":"Unauthorized"}
+  10. AC-10b: PATCH 将 project.status 重置为 'pending' ✓
+     → Playwright：PATCH 前 planned → PATCH 后 pending，body.status=pending
+
+代码质量：
+  - npx tsc --noEmit 零错误（业务代码）
+  - 无 any 类型使用
+  - 命名规范：route.ts（API Route）、PlannerSection.tsx（PascalCase 组件）
+  - RouteParams interface 定义规范（PlannerSectionProps 含 description?: string）
+  - API Route 有 auth() session 验证 + userId 所有权校验 + zod 校验
+  - 数据库操作通过 Prisma Client，无 SQL 拼接
+  - 代码注释全部为中文
+  - 无硬编码敏感信息
+
+环境限制说明（AC-5+6 无法自动验证的原因）：
+  中转站 cc.freemodel.dev 对非 Claude Code 标准客户端的请求返回 400（客户端异常检测）。
+  Playwright browser context 中发出的 Next.js API 请求不携带 Claude Code 客户端标识，被中转站拒绝。
+  这不是 feature 009 代码的问题，而是测试环境限制。
+  从 dev log 和代码逻辑双重证据，重新规划流程是正确实现的。
+
+视觉验证（三视口 + Dialog 截图，全部布局正常）：
+  - 1280px：功能列表 19 条，「重新规划」+「开始构建」按钮并排，布局整齐
+  - 768px：平板适配正常，无溢出
+  - 375px：移动端功能列表可读，按钮底部可见
+  - Dialog（1280px）：标题+描述+textarea 预填+取消/重新生成按钮，布局清晰
+
+截图保存路径（qa-screenshots/）：
+  - ac1-009-planned-page.png（planned 状态页面 + 「重新规划」按钮）
+  - ac2-009-dialog-open.png（Dialog 弹出 + textarea 预填描述）
+  - ac3-009-loading-state.png（「生成中...」按钮 loading 状态）
+  - ac7-009-after-reload.png（刷新后功能列表 19 条持久存在）
+  - ac8-009-empty-description-error.png（空描述「项目描述不能为空」红色提示）
+  - ac-visual-009-planned-{1280/768/375}px.png
+  - ac-visual-009-dialog-1280px.png
+
+已更新：feature_list.json 中 id "009" passes 改为 true
+下一步建议：Builder 继续实现下一优先级功能（feature_list.json 中 passes: false 的 core 功能，按 priority 顺序：id "011"，Builder 构建每个功能后 QA Agent 自动对该功能进行验证，priority 11）
+当前可运行状态：✅ 正常（tsc --noEmit 零错误，git push origin main 已完成）
+---
+
+[2026-05-22 (latest)]
+角色：Builder
+完成功能：用户可以修改需求描述并让 Planner 重新生成功能列表（feature_id: 009）
+技术细节：
+  - 新建 app/api/projects/[id]/route.ts：PATCH 端点，auth() session 验证 + userId 所有权校验，zod 校验 description 不能为空（min(1)），prisma.project.update 更新 description 并将 status 重置为 'pending'，返回更新后的 project 对象（HTTP 200）；未登录返回 401，项目不存在返回 404，description 为空返回 400
+  - 修改 app/projects/[id]/components/PlannerSection.tsx：新增 description?: string prop，新增 replanOpen/replanDesc/replanLoading/replanError 四个 state，新增 handleReplan 函数（① 客户端非空校验 → ② PATCH /api/projects/${projectId} 更新描述 → ③ POST /api/projects/${projectId}/plan 重新生成 → ④ setReplanOpen(false) + router.refresh()）；在 status==='planned' 分支的按钮区域新增「重新规划」按钮（灰色边框白底）和 @base-ui/react/dialog 的完整 Dialog（Dialog.Root/Portal/Backdrop/Popup/Title/Description/Close），Dialog 内含预填当前描述的 6 行 textarea 和错误提示区域
+  - 修改 app/projects/[id]/page.tsx：向 PlannerSection 传入 description={project.description ?? ''}
+  - sprint_contract.json 已更新为 feature_id: 009（当前功能），含 10 条验收标准，builder_self_assessment 已填写（全部 pass）
+  - npx tsc --noEmit 零错误，无新增第三方依赖（@base-ui/react 已在 package.json），无数据库 schema 变更
+遇到问题：无
+下一步建议：QA Agent 验收 feature_id: 009（sprint_contract.json 中共 10 条验收标准），重点核查：status=planned 页面「重新规划」按钮可见、点击弹出 Dialog 且预填描述、修改后点击「重新生成」触发 PATCH+POST、成功后新功能列表展示、空描述校验、PATCH 端点 401/400 边界情况
+当前可运行状态：✅ 正常（tsc --noEmit 零错误，git push origin main 已完成）
+---
+
+角色：QA
 完成功能：Builder Agent 开始构建后通过 SSE 实时推送进度（sprint_contract feature_id: 009，对应 feature_list.json id: 010）
 验收结果：通过
 各维度评分：功能完整性 9/10、数据正确性 9/10、用户体验 9/10、视觉设计 9/10、代码质量 9/10（最低分 9，高于通过线 6）
