@@ -168,9 +168,10 @@ QA 用 Playwright 逐条执行 `acceptance_criteria`，对照 `docs/qa-rubric.md
 
 ```
 1. git commit -m "feat/fix/test: [简明描述]"
-2. 按格式更新 progress.txt（格式见 docs/conventions.md）
-3. 如果是 QA 且功能全部通过，将 feature_list.json 对应条目改为 passes: true
-4. 如果有 [BLOCKED] 情况，确保 progress.txt 中已写明原因和等待内容
+2. git push origin main   ← 每次 commit 后必须立即推送，不允许只提交不推送
+3. 按格式更新 progress.txt（格式见 docs/conventions.md）
+4. 如果是 QA 且功能全部通过，将 feature_list.json 对应条目改为 passes: true
+5. 如果有 [BLOCKED] 情况，确保 progress.txt 中已写明原因和等待内容
 ```
 
 ---
@@ -198,4 +199,4 @@ QA 用 Playwright 逐条执行 `acceptance_criteria`，对照 `docs/qa-rubric.md
 
 ---
 
-*版本：v1.2 | 日期：2026-05-21*
+*版本：v1.3 | 日期：2026-05-22*
