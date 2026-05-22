@@ -1,3 +1,19 @@
+[2026-05-22 21:00]
+角色：Builder
+完成功能：用户可以在首页创建新项目并描述工具需求（feature_id: 006）
+技术细节：
+  - 新建 app/projects/new/page.tsx：'use client' 组件，大 textarea（placeholder 含「描述你想要的工具」），「开始构建」按钮，提交时调用 POST /api/projects（name 取描述前20字，description 为完整描述），成功后 router.push 到 /projects/[id]
+  - 新建 app/projects/[id]/page.tsx：服务端组件，auth() session 保护，prisma.project.findFirst 查询（含 userId 过滤），展示 project.name 和 project.description，底部显示「Planner Agent 将为你生成功能列表，请稍候...」静态文字，无 session 跳转 /login，无项目 notFound()
+  - 新建 app/dashboard/NewProjectButton.tsx：'use client' 组件，替代 NewProjectDialog，router.push('/projects/new')，保持蓝色按钮样式和「新建项目」文案
+  - 修改 app/dashboard/page.tsx：import 改为 NewProjectButton，NewProjectDialog 引用替换
+  - 修改 app/api/projects/route.ts：createProjectSchema 加入 description: z.string().optional()，prisma.project.create 传入 description
+  - 修改 middleware.ts：matcher 加入 /projects/:path*，未登录访问 /projects/* 重定向 /login
+  - 无新增第三方依赖，无 schema 变更（Project.description 已是 String?）
+遇到问题：无
+下一步建议：QA Agent 验收 feature_id: 006（sprint_contract.json 中共 10 条验收标准），重点核查 /projects/new 跳转、提交创建项目后跳转到 /projects/[id]、description 展示、Planner 静态提示文字
+当前可运行状态：✅ 正常（tsc --noEmit 零错误，git push origin main 已完成）
+---
+
 [2026-05-22 20:30]
 角色：QA
 完成功能：用户可以在 Dashboard 创建新项目（feature_id: 005，sprint_contract.json）
