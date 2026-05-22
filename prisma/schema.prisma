@@ -28,8 +28,9 @@ model Project {
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 
-  user     User      @relation(fields: [userId], references: [id])
-  features Feature[]
+  user      User       @relation(fields: [userId], references: [id])
+  features  Feature[]
+  buildLogs BuildLog[]
 }
 
 model Feature {
@@ -43,6 +44,17 @@ model Feature {
   passes      Boolean  @default(false)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+
+  project Project @relation(fields: [projectId], references: [id])
+}
+
+model BuildLog {
+  id            Int      @id @default(autoincrement())
+  projectId     Int
+  featuresCount Int      @default(0)
+  status        String   @default("completed")
+  notes         String   @default("")
+  createdAt     DateTime @default(now())
 
   project Project @relation(fields: [projectId], references: [id])
 }

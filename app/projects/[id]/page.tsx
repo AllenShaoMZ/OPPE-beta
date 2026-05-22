@@ -2,6 +2,8 @@ import { auth } from '@/lib/auth'
 import { redirect, notFound } from 'next/navigation'
 import { prisma } from '@/lib/prisma'
 import PlannerSection from './components/PlannerSection'
+import BuildHistory from './components/BuildHistory'
+import EditableTitle from './components/EditableTitle'
 
 interface ProjectPageProps {
   params: Promise<{ id: string }>
@@ -27,6 +29,9 @@ export default async function ProjectPage({ params }: ProjectPageProps) {
       features: {
         orderBy: { priority: 'asc' },
       },
+      buildLogs: {
+        orderBy: { createdAt: 'desc' },
+      },
     },
   })
 
@@ -50,11 +55,10 @@ export default async function ProjectPage({ params }: ProjectPageProps) {
 
       <main className="max-w-3xl mx-auto px-4 py-10">
         <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-6 mb-6">
-          <h1 className="text-xl font-semibold text-gray-900 mb-3">
-            {project.name}
-          </h1>
+          {/* Feature 021：内联编辑项目名称 */}
+          <EditableTitle projectId={project.id} initialName={project.name} />
           {project.description && (
-            <p className="text-sm text-gray-700 leading-relaxed whitespace-pre-wrap">
+            <p className="text-sm text-gray-700 leading-relaxed whitespace-pre-wrap mt-3">
               {project.description}
             </p>
           )}
@@ -69,6 +73,9 @@ export default async function ProjectPage({ params }: ProjectPageProps) {
           features={project.features}
           description={project.description ?? ''}
         />
+
+        {/* Feature 017：构建历史折叠区域 */}
+        <BuildHistory buildLogs={project.buildLogs} />
       </main>
     </div>
   )

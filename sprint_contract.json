@@ -1,243 +1,125 @@
 {
   "features": [
     {
-      "feature_id": "011",
-      "description": "Builder 构建每个功能后 QA Agent 自动对该功能进行验证",
+      "feature_id": "017",
+      "description": "用户可以查看项目的完整构建历史记录",
       "acceptance_criteria": [
-        "在 /projects/[id]/build 页面（status=building）等待 Builder 完成第一个功能",
-        "第一个功能的 progress 消息推送完毕后，进度区域显示「QA 正在验证：[功能描述]」黄色标签",
-        "QA 验证通过后（qa_result passes=true），对应功能条目出现「已验证 ✓」绿色标签",
-        "QA 验证失败后（qa_result passes=false），对应功能条目出现「验证失败 ✗」红色标签",
-        "QA 验证完成后，Builder 继续构建下一个功能（不阻塞后续 feature 推送）",
-        "全部功能构建+验证完成后，显示「构建完成！」绿色横幅",
-        "SSE 端点新增 qa_start 和 qa_result 两种消息类型，类型安全，符合 SSEMessage discriminated union",
-        "前端 BuildProgress 组件用 Map<featureId, 'pending'|'qa_checking'|'passed'|'failed'> 追踪每条 feature 的 QA 状态",
-        "npx tsc --noEmit 无 TypeScript 错误",
-        "未登录访问 /api/projects/[id]/stream 返回 401（回归）"
+        "访问 /projects/[id] 页面，底部有「构建历史」折叠区域",
+        "点击展开后显示 BuildLog 列表（构建时间、功能数量、状态）",
+        "每条历史记录可展开查看 notes 详情",
+        "新建 BuildLog Prisma model 并运行 migrate",
+        "POST /api/projects/[id]/build 时自动创建 BuildLog 记录"
       ],
-      "out_of_scope": [
-        "真实调用 QA Agent 进行 Playwright 测试（本期为模拟 QA，始终返回 passes=true）",
-        "QA 失败后 Builder 自动重试修复（属于后续功能）",
-        "feature.passes 字段实际更新为 true（QA 验证 passes 仍由 QA Agent 手动写入 feature_list.json）"
-      ],
+      "out_of_scope": ["BuildLog 的编辑和删除功能"],
       "builder_self_assessment": {
         "criteria_results": [
-          {
-            "criterion": "在 /projects/[id]/build 页面（status=building）等待 Builder 完成第一个功能",
-            "result": "pass — 页面 status=building 时渲染 BuildProgress 组件，SSE 连接在 useEffect 中建立，第一条 progress 消息在 1 秒内推送"
-          },
-          {
-            "criterion": "第一个功能的 progress 消息推送完毕后，进度区域显示「QA 正在验证：[功能描述]」黄色标签",
-            "result": "pass — SSE 端点在 progress + 1s delay 后推送 qa_start 消息；前端收到 qa_start 后设 currentQADesc=description，渲染黄色 bg-yellow-50 提示条「QA 正在验证：[description]」"
-          },
-          {
-            "criterion": "QA 验证通过后（qa_result passes=true），对应功能条目出现「已验证 ✓」绿色标签",
-            "result": "pass — 收到 qa_result passes=true 时，qaStatusMap.set(feature_id, 'passed')；消息列表第 index 条对应 qaEntry[1]==='passed' 时渲染绿色标签「已验证 ✓」"
-          },
-          {
-            "criterion": "QA 验证失败后（qa_result passes=false），对应功能条目出现「验证失败 ✗」红色标签",
-            "result": "pass — 收到 qa_result passes=false 时，qaStatusMap.set(feature_id, 'failed')；渲染红色标签「验证失败 ✗」"
-          },
-          {
-            "criterion": "QA 验证完成后，Builder 继续构建下一个功能（不阻塞后续 feature 推送）",
-            "result": "pass — SSE 端点 for 循环中，qa_result 推送后立即继续下一条 feature（无额外 await 阻塞），每条 feature 的 progress+qa 周期为 1500ms"
-          },
-          {
-            "criterion": "全部功能构建+验证完成后，显示「构建完成！」绿色横幅",
-            "result": "pass — 全部 feature 循环完毕后推送 done 事件，前端收到 done 后 setDone(true)，渲染绿色「构建完成！」横幅（沿用原实现）"
-          },
-          {
-            "criterion": "SSE 端点新增 qa_start 和 qa_result 两种消息类型，类型安全，符合 SSEMessage discriminated union",
-            "result": "pass — types/index.ts 新增 { type: 'qa_start'; feature_id: string; description: string } 和 { type: 'qa_result'; feature_id: string; passes: boolean; description: string }，sseEvent 调用类型完全匹配"
-          },
-          {
-            "criterion": "前端 BuildProgress 组件用 Map<featureId, 'pending'|'qa_checking'|'passed'|'failed'> 追踪每条 feature 的 QA 状态",
-            "result": "pass — useState<Map<string, QAStatus>>(new Map())，qa_start 时 set(feature_id, 'qa_checking')，qa_result 时 set(feature_id, passes ? 'passed' : 'failed')"
-          },
-          {
-            "criterion": "npx tsc --noEmit 无 TypeScript 错误",
-            "result": "pass — 运行 npx tsc --noEmit 零输出（无错误）"
-          },
-          {
-            "criterion": "未登录访问 /api/projects/[id]/stream 返回 401（回归）",
-            "result": "pass — stream/route.ts auth() 验证逻辑未改动，无 session 仍返回 401"
-          }
+          { "criterion": "访问 /projects/[id] 页面，底部有「构建历史」折叠区域", "result": "pass — BuildHistory.tsx 作为折叠面板渲染在 project detail page 底部" },
+          { "criterion": "点击展开后显示 BuildLog 列表（构建时间、功能数量、状态）", "result": "pass — 展开后渲染 buildLogs 列表，每条含 createdAt、featuresCount、status 标签" },
+          { "criterion": "每条历史记录可展开查看 notes 详情", "result": "pass — expandedIds Set 控制每条 log 的展开状态，点击「查看详情」展开 notes" },
+          { "criterion": "新建 BuildLog Prisma model 并运行 migrate", "result": "pass — schema.prisma 新增 BuildLog model，已运行 migrate dev --name add_build_log" },
+          { "criterion": "POST /api/projects/[id]/build 时自动创建 BuildLog 记录", "result": "pass — build/route.ts 使用 $transaction 在更新 project.status 的同时创建 BuildLog" }
         ],
-        "notes": "修改 types/index.ts：SSEMessage discriminated union 新增 qa_start 和 qa_result 两种消息类型。修改 app/api/projects/[id]/stream/route.ts：每条 feature 的循环内增加 3 步（推送 qa_start → delay 500ms → 推送 qa_result + DB 更新 Feature.passes=true），全部完成后推送 done + 更新 project.status='completed'。重写 app/projects/[id]/build/BuildProgress.tsx：新增 qaStatusMap（Map<string,QAStatus>）和 currentQADesc 两个 state，处理 qa_start（设 qa_checking + 显示黄色验证提示条）和 qa_result（设 passed/failed + 清除提示条），在消息列表每条 feature 后根据 QA 状态渲染对应颜色标签（验证中...黄/已验证✓绿/验证失败✗红）。npx tsc --noEmit 零错误，无新增第三方依赖，无数据库 schema 变更（Feature.passes 字段已有）。"
+        "notes": "新建 BuildLog Prisma model（id, projectId, featuresCount, status, notes, createdAt）。更新 build/route.ts：使用 prisma.$transaction 同时更新 project.status 和创建 BuildLog。更新 stream/route.ts：构建完成后更新最新 BuildLog 的 status 为 completed。新建 BuildHistory.tsx 折叠面板组件。更新 page.tsx 引入 BuildHistory，查询时 include buildLogs。npx tsc --noEmit 零错误。"
       }
     },
     {
-      "feature_id": "012",
-      "description": "所有功能构建并验证完成后生成可访问的工具链接",
+      "feature_id": "018",
+      "description": "用户可以在构建完成后追加新的功能需求",
       "acceptance_criteria": [
-        "访问一个 project.status=completed 的项目构建页 /projects/[id]/build",
-        "页面显示「工具已就绪！」绿色横幅",
-        "横幅内有「访问工具」按钮，href 为 /tools/[projectId]",
-        "点击「访问工具」，页面跳转到 /tools/[projectId]",
-        "/tools/[projectId] 页面展示项目名称、创建时间和已验证功能列表",
-        "未登录用户访问 /tools/[projectId] 被重定向到 /login"
+        "在 /projects/[id] 的 status=completed 分支中显示「追加功能」按钮",
+        "点击弹出 Dialog，用户可输入追加需求描述",
+        "调用 POST /api/projects/[id]/append，拼接原描述后重新规划",
+        "规划完成后页面显示新功能列表"
       ],
-      "out_of_scope": [
-        "工具页面的实际功能交互（仅展示工具信息）",
-        "工具页面的权限细分（非项目所有者访问处理）"
-      ],
+      "out_of_scope": ["追加后自动启动构建"],
       "builder_self_assessment": {
         "criteria_results": [
-          {
-            "criterion": "访问一个 project.status=completed 的项目构建页",
-            "result": "pass — build/page.tsx 查询 project.status，completed 时渲染工具就绪区块"
-          },
-          {
-            "criterion": "页面显示「工具已就绪！」绿色横幅",
-            "result": "pass — 条件渲染 project.status === 'completed' 时显示 bg-green-50 横幅，文案「工具已就绪！」"
-          },
-          {
-            "criterion": "横幅内有「访问工具」按钮，href 为 /tools/[projectId]",
-            "result": "pass — <a href={`/tools/${projectId}`}>访问工具</a> 已添加"
-          },
-          {
-            "criterion": "点击「访问工具」，页面跳转到 /tools/[projectId]",
-            "result": "pass — 标准 <a> 标签跳转，路由存在"
-          },
-          {
-            "criterion": "/tools/[projectId] 页面展示项目名称、创建时间和已验证功能列表",
-            "result": "pass — app/tools/[projectId]/page.tsx 直接 Prisma 查询，展示 project.name、createdAt、features(passes=true)"
-          },
-          {
-            "criterion": "未登录用户访问 /tools/[projectId] 被重定向到 /login",
-            "result": "pass — middleware.ts 新增 /tools/:path* 保护，matcher 已更新"
-          }
+          { "criterion": "在 /projects/[id] 的 status=completed 分支中显示「追加功能」按钮", "result": "pass — PlannerSection.tsx 新增 status=completed 分支，功能列表下方有「+ 追加功能」按钮" },
+          { "criterion": "点击弹出 Dialog，用户可输入追加需求描述", "result": "pass — @base-ui/react/dialog Dialog，含 textarea 输入框" },
+          { "criterion": "调用 POST /api/projects/[id]/append，拼接原描述后重新规划", "result": "pass — handleAppend() 先调用 /append，再调用 /plan" },
+          { "criterion": "规划完成后页面显示新功能列表", "result": "pass — 成功后 router.refresh()，页面重新查询功能列表" }
         ],
-        "notes": "新建 app/tools/[projectId]/page.tsx（Server Component，直接 Prisma 查询）。新建 app/tools/[projectId]/CopyLinkButton.tsx（Client Component，Feature 013 共用）。更新 middleware.ts 增加 /tools/:path* 保护。更新 app/projects/[id]/build/page.tsx 在 status=completed 时渲染工具就绪横幅。"
+        "notes": "新建 app/api/projects/[id]/append/route.ts：POST 端点，将追加描述拼接到原描述后，status 重置为 pending。更新 PlannerSection.tsx：新增 status=completed 分支，含功能列表（带「已验证 ✓」标签）和「+ 追加功能」按钮及追加 Dialog。npx tsc --noEmit 零错误。"
       }
     },
     {
-      "feature_id": "013",
-      "description": "用户可以复制工具的分享链接",
+      "feature_id": "019",
+      "description": "用户可以对验证失败的功能单独重试构建",
       "acceptance_criteria": [
-        "访问 /tools/[projectId] 页面，页面右上角有「复制链接」按钮",
-        "点击「复制链接」，当前页面 URL 被复制到剪贴板",
-        "按钮文案立即变为「已复制 ✓」（含绿色勾图标）",
-        "2 秒后按钮文案恢复为「复制链接」"
+        "在 /projects/[id]/build 页面，passes=false 的功能旁有「重试」按钮",
+        "点击重试，调用 POST /api/projects/[id]/features/[featureId]/retry",
+        "重试时功能显示加载状态",
+        "重试完成后功能 passes 变为 true，标签更新"
       ],
-      "out_of_scope": [
-        "不支持剪贴板 API 的浏览器的降级处理（静默失败）"
-      ],
+      "out_of_scope": ["多个功能同时重试"],
       "builder_self_assessment": {
         "criteria_results": [
-          {
-            "criterion": "访问 /tools/[projectId] 页面，页面右上角有「复制链接」按钮",
-            "result": "pass — CopyLinkButton 组件渲染在 header 右侧"
-          },
-          {
-            "criterion": "点击「复制链接」，当前页面 URL 被复制到剪贴板",
-            "result": "pass — navigator.clipboard.writeText(window.location.href)"
-          },
-          {
-            "criterion": "按钮文案立即变为「已复制 ✓」",
-            "result": "pass — onClick 成功后 setCopied(true)，渲染「已复制 ✓」文案"
-          },
-          {
-            "criterion": "2 秒后按钮文案恢复为「复制链接」",
-            "result": "pass — setTimeout(() => setCopied(false), 2000)"
-          }
+          { "criterion": "在 /projects/[id]/build 页面，passes=false 的功能旁有「重试」按钮", "result": "pass — build/page.tsx 中 !feature.passes && project.status=completed 时渲染 RetryButton" },
+          { "criterion": "点击重试，调用 POST /api/projects/[id]/features/[featureId]/retry", "result": "pass — RetryButton.tsx 发起 fetch POST 请求" },
+          { "criterion": "重试时功能显示加载状态", "result": "pass — RetryButton loading state 显示「重试中...」文案" },
+          { "criterion": "重试完成后功能 passes 变为 true，标签更新", "result": "pass — API 更新 Feature.passes=true，router.refresh() 后页面重新渲染 BuildStatusBadge" }
         ],
-        "notes": "CopyLinkButton.tsx 作为 'use client' 组件，包含 copied state。功能与 Feature 012 工具页共同实现。"
+        "notes": "新建 app/api/projects/[id]/features/[featureId]/retry/route.ts：POST 端点，模拟 1.5 秒重试后更新 Feature.passes=true。新建 RetryButton.tsx 客户端组件。更新 build/page.tsx 导入 RetryButton，在 completed 状态下 passes=false 的功能旁显示重试按钮。npx tsc --noEmit 零错误。"
       }
     },
     {
-      "feature_id": "014",
-      "description": "构建过程中显示整体进度百分比",
+      "feature_id": "020",
+      "description": "用户可以删除不需要的项目",
       "acceptance_criteria": [
-        "访问 /projects/[id]/build（status=building），「构建进度」面板顶部显示进度条",
-        "进度条初始显示 0%",
-        "每个功能完成 QA 验证（收到 qa_result）后，进度条百分比更新",
-        "全部功能验证完成（收到 done）后，进度条显示 100%，颜色变为绿色",
-        "进度条右侧显示当前百分比数字"
+        "Dashboard 每个项目卡片有红色删除按钮（图标）",
+        "点击后弹出 window.confirm 确认对话框",
+        "确认后调用 DELETE /api/projects/[id]，项目从列表中移除",
+        "DELETE 端点会级联删除关联的 features 和 build logs"
       ],
-      "out_of_scope": [
-        "进度条动画效果（CSS transition 已有，不额外实现）"
-      ],
+      "out_of_scope": ["软删除/归档功能"],
       "builder_self_assessment": {
         "criteria_results": [
-          {
-            "criterion": "「构建进度」面板顶部显示进度条",
-            "result": "pass — 进度条 <div> 渲染在面板 header 内，位于标题下方"
-          },
-          {
-            "criterion": "进度条初始显示 0%",
-            "result": "pass — completedCount=0，percent=0，width=0%"
-          },
-          {
-            "criterion": "每个功能完成 QA 验证后进度条更新",
-            "result": "pass — qa_result 触发 qaStatusMap 更新，completedCount 重新计算"
-          },
-          {
-            "criterion": "done 后进度条显示 100%，颜色变为绿色",
-            "result": "pass — displayPercent = done ? 100 : percent，backgroundColor: done ? '#16a34a' : '#2563eb'"
-          },
-          {
-            "criterion": "进度条右侧显示当前百分比数字",
-            "result": "pass — <span>{displayPercent}%</span> 在标题行右侧"
-          }
+          { "criterion": "Dashboard 每个项目卡片有红色删除按钮（图标）", "result": "pass — DeleteProjectButton.tsx 作为红色垃圾桶图标按钮，悬浮时显示在卡片右上角" },
+          { "criterion": "点击后弹出 window.confirm 确认对话框", "result": "pass — window.confirm 包含项目名称和「此操作不可撤销」提示" },
+          { "criterion": "确认后调用 DELETE /api/projects/[id]，项目从列表中移除", "result": "pass — fetch DELETE 请求，成功后 router.refresh()" },
+          { "criterion": "DELETE 端点会级联删除关联的 features 和 build logs", "result": "pass — route.ts DELETE 方法使用 $transaction 先删 features + buildLogs，再删 project" }
         ],
-        "notes": "BuildProgress 组件新增 totalFeatures prop（从 page.tsx 传入 project.features.length）。进度计算：completedCount = passed+failed 数量，percent = round(completedCount/total*100)，done 时强制 100%。"
+        "notes": "更新 app/api/projects/[id]/route.ts：新增 DELETE 方法，使用 $transaction 级联删除。新建 DeleteProjectButton.tsx：客户端组件，e.preventDefault()/stopPropagation() 防止触发 Link 跳转，window.confirm 确认，红色垃圾桶图标。更新 dashboard/page.tsx：项目卡片改为 div+Link 结构，添加 DeleteProjectButton 悬浮显示。npx tsc --noEmit 零错误。"
       }
     },
     {
-      "feature_id": "015",
-      "description": "用户可以在 Dashboard 查看所有已创建的项目",
+      "feature_id": "021",
+      "description": "用户可以为项目设置自定义名称",
       "acceptance_criteria": [
-        "登录后访问 /dashboard，页面展示所有项目卡片",
-        "每张卡片显示项目名称",
-        "每张卡片显示创建时间（中文格式，如 2026/5/22）",
-        "每张卡片显示状态标签：pending→「待规划」、planning→「规划中」、planned→「已规划」、building→「构建中」、completed→「已完成」"
+        "在 /projects/[id] 页面，项目名称旁有铅笔编辑图标",
+        "点击后标题变为 input 框（内联编辑）",
+        "按 Enter 或失焦后保存，调用 PATCH /api/projects/[id]",
+        "刷新页面后名称仍为新名称"
       ],
-      "out_of_scope": [
-        "分页功能",
-        "项目搜索/过滤"
-      ],
+      "out_of_scope": ["名称为空时的详细校验提示"],
       "builder_self_assessment": {
         "criteria_results": [
-          {
-            "criterion": "每张卡片显示项目名称",
-            "result": "pass — 原有实现已有，未改动"
-          },
-          {
-            "criterion": "每张卡片显示创建时间",
-            "result": "pass — toLocaleDateString('zh-CN') 格式化"
-          },
-          {
-            "criterion": "每张卡片显示状态标签（5 种状态文字映射）",
-            "result": "pass — statusLabel Record 映射，statusColor 对应样式，未知状态降级显示原始值"
-          }
+          { "criterion": "在 /projects/[id] 页面，项目名称旁有铅笔编辑图标", "result": "pass — EditableTitle.tsx group-hover 显示铅笔图标按钮" },
+          { "criterion": "点击后标题变为 input 框（内联编辑）", "result": "pass — editing state 切换为 input，autoFocus" },
+          { "criterion": "按 Enter 或失焦后保存，调用 PATCH /api/projects/[id]", "result": "pass — onKeyDown Enter 和 onBlur 均触发 saveName()，发起 PATCH {name}" },
+          { "criterion": "刷新页面后名称仍为新名称", "result": "pass — PATCH 端点更新 DB，刷新后 server component 重新查询" }
         ],
-        "notes": "dashboard/page.tsx 新增 statusLabel/statusColor 映射，卡片内添加状态 badge span。"
+        "notes": "新建 EditableTitle.tsx：客户端组件，显示模式有 group-hover 铅笔图标；编辑模式为 input 框，onBlur/Enter 触发 PATCH。更新 PATCH 端点：schema 支持 name 和 description 可选字段（refine 确保至少一个）；name 更新时不重置 status。更新 /projects/[id]/page.tsx：替换静态 h1 为 EditableTitle 组件，include buildLogs。npx tsc --noEmit 零错误。"
       }
     },
     {
-      "feature_id": "016",
-      "description": "用户可以从 Dashboard 点击进入已有项目的详情页",
+      "feature_id": "022",
+      "description": "用户可以在对话框中与 Agent 进行多轮对话细化需求",
       "acceptance_criteria": [
-        "登录后在 /dashboard 看到项目卡片",
-        "点击项目卡片，页面跳转到 /projects/[id]",
-        "跳转后展示正确的项目信息"
+        "在 /projects/new 页面有「与 Agent 对话」按钮",
+        "点击展开对话框，可以多轮对话",
+        "POST /api/chat 端点调用 Anthropic API，system prompt 为需求分析助手",
+        "对话结束后有「使用此描述」按钮，将描述填入主输入框"
       ],
-      "out_of_scope": [
-        "项目详情页的实现（已由之前 Feature 实现）"
-      ],
+      "out_of_scope": ["SSE 流式响应（使用普通 fetch 即可）"],
       "builder_self_assessment": {
         "criteria_results": [
-          {
-            "criterion": "点击项目卡片，页面跳转到 /projects/[id]",
-            "result": "pass — 将原 <div> 改为 <Link href={`/projects/${project.id}`}>，客户端路由跳转"
-          },
-          {
-            "criterion": "跳转后展示正确的项目信息",
-            "result": "pass — /projects/[id] 路由已有实现，project.id 正确传入"
-          }
+          { "criterion": "在 /projects/new 页面有「与 Agent 对话」按钮", "result": "pass — 主输入卡片底部左侧有「与 Agent 对话」按钮" },
+          { "criterion": "点击展开对话框，可以多轮对话", "result": "pass — chatOpen state 控制折叠面板，多轮 chatMessages 数组传入 API" },
+          { "criterion": "POST /api/chat 端点调用 Anthropic API，system prompt 为需求分析助手", "result": "pass — /api/chat/route.ts 使用 anthropic.messages.create，system 为中文需求分析助手 prompt" },
+          { "criterion": "对话结束后有「使用此描述」按钮，将描述填入主输入框", "result": "pass — AI 回复中含「【建议描述】」时提取 suggestedDescription，渲染绿色「使用此描述」按钮，点击后填入 description state 并关闭对话框" }
         ],
-        "notes": "dashboard/page.tsx 项目卡片从 <div> 改为 <Link>，同时引入 next/link。Feature 015 和 016 在同一文件中一并实现。"
+        "notes": "新建 app/api/chat/route.ts：POST 端点，auth() 保护，接受 messages 数组（多轮历史），调用 Anthropic API（claude-sonnet-4-6）；返回 message 文本和可选的 suggestedDescription（从「【建议描述】」标记提取）。更新 /projects/new/page.tsx：新增 chatOpen/chatMessages/chatInput/suggestedDescription 等 state，「与 Agent 对话」按钮，对话消息气泡列表，输入区域（Enter 发送），建议描述卡片（「使用此描述」按钮）。npx tsc --noEmit 零错误。"
       }
     }
   ]

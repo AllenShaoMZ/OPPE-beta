@@ -2,6 +2,7 @@ import { auth } from '@/lib/auth'
 import { redirect, notFound } from 'next/navigation'
 import { prisma } from '@/lib/prisma'
 import BuildProgress from './BuildProgress'
+import RetryButton from './RetryButton'
 
 interface BuildPageProps {
   params: Promise<{ id: string }>
@@ -163,6 +164,10 @@ export default async function BuildPage({ params }: BuildPageProps) {
                         {feature.description}
                       </p>
                     </div>
+                    {/* Feature 019：验证失败的功能显示「重试」按钮（仅在 completed 状态下才有意义）*/}
+                    {!feature.passes && project.status === 'completed' && (
+                      <RetryButton projectId={projectId} featureDbId={feature.id} />
+                    )}
                   </div>
                 </li>
               ))}

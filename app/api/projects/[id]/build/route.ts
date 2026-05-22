@@ -37,11 +37,26 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     )
   }
 
-  // 将项目状态更新为构建中
-  await prisma.project.update({
-    where: { id: projectId },
-    data: { status: 'building' },
+  // 获取功能数量，用于 BuildLog 记录
+  const featuresCount = await prisma.feature.count({
+    where: { projectId },
   })
+
+  // 将项目状态更新为构建中，同时创建构建历史记录
+  await prisma.$transaction([
+    prisma.project.update({
+      where: { id: projectId },
+      data: { status: 'building' },
+    }),
+    prisma.buildLog.create({
+      data: {
+        projectId,
+        featuresCount,
+        status: 'building',
+        notes: `开始构建，共 ${featuresCount} 个功能`,
+      },
+    }),
+  ])
 
   return NextResponse.json({ projectId, status: 'building' }, { status: 200 })
 }

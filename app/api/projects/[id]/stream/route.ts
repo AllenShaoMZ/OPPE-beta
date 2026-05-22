@@ -98,11 +98,26 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
         // 7. 全部推送完毕，推送 done 事件
         push(sseEvent({ type: 'done', feature_id: 'all' }))
 
-        // 8. 更新 project.status 为 'completed'
+        // 8. 更新 project.status 为 'completed'，同时更新 BuildLog 状态
         await prisma.project.update({
           where: { id: projectId },
           data: { status: 'completed' },
         })
+
+        // 9. 更新最新的 BuildLog 状态为 completed
+        const latestLog = await prisma.buildLog.findFirst({
+          where: { projectId },
+          orderBy: { createdAt: 'desc' },
+        })
+        if (latestLog) {
+          await prisma.buildLog.update({
+            where: { id: latestLog.id },
+            data: {
+              status: 'completed',
+              notes: `构建完成，共验证 ${features.length} 个功能`,
+            },
+          })
+        }
       } catch (err) {
         // 推送错误消息
         const message = err instanceof Error ? err.message : '未知错误'

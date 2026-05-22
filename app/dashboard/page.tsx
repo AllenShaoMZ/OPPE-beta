@@ -4,6 +4,7 @@ import { prisma } from '@/lib/prisma'
 import Link from 'next/link'
 import LogoutButton from './LogoutButton'
 import NewProjectButton from './NewProjectButton'
+import DeleteProjectButton from './DeleteProjectButton'
 
 const statusLabel: Record<string, string> = {
   pending: '待规划',
@@ -62,27 +63,32 @@ export default async function DashboardPage() {
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {projects.map((project) => (
-              <Link
-                key={project.id}
-                href={`/projects/${project.id}`}
-                className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm hover:shadow-md transition-shadow block"
-              >
-                <div className="flex items-start justify-between gap-2 mb-2">
-                  <h2 className="text-base font-semibold text-gray-900 truncate flex-1">
-                    {project.name}
-                  </h2>
-                  <span
-                    className={`shrink-0 text-xs px-2 py-0.5 rounded-full font-medium ${
-                      statusColor[project.status] ?? 'bg-gray-100 text-gray-500'
-                    }`}
-                  >
-                    {statusLabel[project.status] ?? project.status}
-                  </span>
+              <div key={project.id} className="relative group">
+                <Link
+                  href={`/projects/${project.id}`}
+                  className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm hover:shadow-md transition-shadow block"
+                >
+                  <div className="flex items-start justify-between gap-2 mb-2">
+                    <h2 className="text-base font-semibold text-gray-900 truncate flex-1">
+                      {project.name}
+                    </h2>
+                    <span
+                      className={`shrink-0 text-xs px-2 py-0.5 rounded-full font-medium ${
+                        statusColor[project.status] ?? 'bg-gray-100 text-gray-500'
+                      }`}
+                    >
+                      {statusLabel[project.status] ?? project.status}
+                    </span>
+                  </div>
+                  <p className="text-xs text-gray-400">
+                    {new Date(project.createdAt).toLocaleDateString('zh-CN')}
+                  </p>
+                </Link>
+                {/* Feature 020：删除按钮（悬浮时显示在卡片右上角） */}
+                <div className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                  <DeleteProjectButton projectId={project.id} projectName={project.name} />
                 </div>
-                <p className="text-xs text-gray-400">
-                  {new Date(project.createdAt).toLocaleDateString('zh-CN')}
-                </p>
-              </Link>
+              </div>
             ))}
           </div>
         )}

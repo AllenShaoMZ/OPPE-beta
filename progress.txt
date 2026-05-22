@@ -1,4 +1,38 @@
 [2026-05-22 (latest)]
+角色：Builder
+完成功能：Feature 017~022（构建历史、追加功能、重试构建、删除项目、自定义名称、对话细化需求）
+技术细节：
+  - Feature 017（构建历史）：
+    · 新建 BuildLog Prisma model（id, projectId, featuresCount, status, notes, createdAt），运行 migrate
+    · 更新 app/api/projects/[id]/build/route.ts：$transaction 同时更新 project.status 和创建 BuildLog
+    · 更新 app/api/projects/[id]/stream/route.ts：构建完成后更新最新 BuildLog status=completed
+    · 新建 app/projects/[id]/components/BuildHistory.tsx：折叠面板，每条 log 可展开查看 notes
+    · 更新 app/projects/[id]/page.tsx：include buildLogs，渲染 BuildHistory 组件
+  - Feature 018（追加功能）：
+    · 新建 app/api/projects/[id]/append/route.ts：POST 端点，只允许 completed 状态追加，拼接描述后 status=pending
+    · 更新 PlannerSection.tsx：新增 status=completed 分支（功能列表+「已验证 ✓」标签+「+ 追加功能」按钮+追加 Dialog）
+  - Feature 019（重试构建）：
+    · 新建 app/api/projects/[id]/features/[featureId]/retry/route.ts：POST 端点，模拟 1.5s 后 passes=true
+    · 新建 app/projects/[id]/build/RetryButton.tsx：客户端重试按钮
+    · 更新 build/page.tsx：completed 状态下 passes=false 的功能旁显示 RetryButton
+  - Feature 020（删除项目）：
+    · 更新 app/api/projects/[id]/route.ts：新增 DELETE 方法，$transaction 级联删除 features+buildLogs+project
+    · 新建 app/dashboard/DeleteProjectButton.tsx：悬浮显示的红色垃圾桶图标按钮，window.confirm 确认
+    · 更新 dashboard/page.tsx：卡片改为 div+Link 结构，添加 DeleteProjectButton
+  - Feature 021（自定义名称）：
+    · 新建 app/projects/[id]/components/EditableTitle.tsx：group-hover 铅笔图标，点击切换 input 内联编辑
+    · 更新 PATCH 端点：schema 支持可选 name/description 字段（refine 确保至少一个），name 更新不重置 status
+    · 更新 /projects/[id]/page.tsx：替换静态 h1 为 EditableTitle
+  - Feature 022（对话细化需求）：
+    · 新建 app/api/chat/route.ts：POST 端点，auth() 保护，接受 messages 数组，调用 Anthropic API，提取「【建议描述】」
+    · 更新 /projects/new/page.tsx：「与 Agent 对话」折叠面板，多轮消息气泡，建议描述卡片「使用此描述」按钮
+  - npx tsc --noEmit 零错误，Prisma migrate 已运行（add_build_log），无新增第三方依赖
+遇到问题：dev server 占用 Prisma DLL，关闭后重新 generate 成功
+下一步建议：QA Agent 验收 feature_id: 017~022（按 sprint_contract.json 逐条验收）
+当前可运行状态：✅ 正常（tsc --noEmit 零错误，dev server 正常响应）
+---
+
+[2026-05-22 (latest)]
 角色：QA
 完成功能：工具链接、复制链接、进度条、Dashboard 状态标签、Dashboard 点击跳转（feature_id: 012~016）
 验收结果：全部通过（5/5）

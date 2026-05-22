@@ -49,6 +49,12 @@ export default function PlannerSection({ projectId, status, features, descriptio
   const [replanLoading, setReplanLoading] = useState(false)
   const [replanError, setReplanError] = useState<string | null>(null)
 
+  // Feature 018：追加功能 Dialog 相关状态
+  const [appendOpen, setAppendOpen] = useState(false)
+  const [appendDesc, setAppendDesc] = useState('')
+  const [appendLoading, setAppendLoading] = useState(false)
+  const [appendError, setAppendError] = useState<string | null>(null)
+
   async function handleStartPlanning() {
     setLoading(true)
     setError(null)
@@ -134,6 +140,49 @@ export default function PlannerSection({ projectId, status, features, descriptio
     }
   }
 
+  // Feature 018：提交「追加功能」，调用 POST /api/projects/[id]/append，再调用 plan
+  async function handleAppend() {
+    if (!appendDesc.trim()) {
+      setAppendError('追加需求描述不能为空')
+      return
+    }
+
+    setAppendLoading(true)
+    setAppendError(null)
+
+    try {
+      // 第一步：追加描述，status 重置为 pending
+      const appendRes = await fetch(`/api/projects/${projectId}/append`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ appendDescription: appendDesc.trim() }),
+      })
+
+      if (!appendRes.ok) {
+        const data = (await appendRes.json()) as { error?: string }
+        throw new Error(data.error ?? '追加功能失败，请稍后重试')
+      }
+
+      // 第二步：调用 Planner 重新生成功能列表（含追加需求）
+      const planRes = await fetch(`/api/projects/${projectId}/plan`, {
+        method: 'POST',
+      })
+
+      if (!planRes.ok) {
+        throw new Error('重新规划失败，请稍后重试')
+      }
+
+      // 成功后关闭 Dialog，刷新页面展示新功能列表
+      setAppendOpen(false)
+      setAppendDesc('')
+      router.refresh()
+    } catch (err) {
+      setAppendError(err instanceof Error ? err.message : '追加功能失败，请稍后重试')
+    } finally {
+      setAppendLoading(false)
+    }
+  }
+
   // 状态：pending — 显示「开始规划」按钮
   if (status === 'pending') {
     return (
@@ -185,6 +234,112 @@ export default function PlannerSection({ projectId, status, features, descriptio
         </div>
         <p className="text-sm text-gray-600 font-medium">Planner 正在生成功能列表...</p>
         <p className="text-xs text-gray-400 mt-1">通常需要 10–30 秒，请耐心等待</p>
+      </div>
+    )
+  }
+
+  // 状态：completed — 展示功能列表，显示「追加功能」按钮（Feature 018）
+  if (status === 'completed' && features.length > 0) {
+    return (
+      <div>
+        <div className="bg-white rounded-xl border border-gray-200 shadow-sm">
+          <div className="px-6 py-4 border-b border-gray-100">
+            <h2 className="text-base font-semibold text-gray-900">
+              功能列表
+              <span className="ml-2 text-sm font-normal text-gray-400">
+                共 {features.length} 条
+              </span>
+            </h2>
+          </div>
+          <ul className="divide-y divide-gray-100">
+            {features.map((feature) => (
+              <li key={feature.id} className="px-6 py-4">
+                <div className="flex items-start gap-3">
+                  <span className="shrink-0 w-8 h-8 rounded-full bg-gray-100 flex items-center justify-center text-xs font-semibold text-gray-500">
+                    {feature.priority}
+                  </span>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap mb-1">
+                      <span className="text-xs font-mono text-gray-400">{feature.featureId}</span>
+                      <span
+                        className={`text-xs px-2 py-0.5 rounded-full font-medium ${
+                          categoryColor[feature.category] ?? 'bg-gray-100 text-gray-600'
+                        }`}
+                      >
+                        {categoryLabel[feature.category] ?? feature.category}
+                      </span>
+                      {feature.passes && (
+                        <span className="text-xs px-2 py-0.5 rounded-full font-medium bg-green-100 text-green-700">
+                          已验证 ✓
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-sm text-gray-800 leading-relaxed">{feature.description}</p>
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        {/* Feature 018：「追加功能」按钮 */}
+        <div className="mt-6 flex justify-center">
+          <button
+            onClick={() => {
+              setAppendDesc('')
+              setAppendError(null)
+              setAppendOpen(true)
+            }}
+            className="px-5 py-2.5 bg-white border border-gray-300 text-gray-700 text-sm font-medium rounded-lg hover:bg-gray-50 transition-colors"
+          >
+            + 追加功能
+          </button>
+        </div>
+
+        {/* 追加功能 Dialog */}
+        <Dialog.Root open={appendOpen} onOpenChange={setAppendOpen}>
+          <Dialog.Portal>
+            <Dialog.Backdrop className="fixed inset-0 bg-black/40 z-40" />
+            <Dialog.Popup className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-full max-w-lg bg-white rounded-xl shadow-xl p-6">
+              <Dialog.Title className="text-lg font-semibold text-gray-900 mb-2">
+                追加功能需求
+              </Dialog.Title>
+              <Dialog.Description className="text-sm text-gray-500 mb-4">
+                描述你想要追加的新功能，Planner 将重新生成包含新需求的功能列表。
+              </Dialog.Description>
+
+              <textarea
+                value={appendDesc}
+                onChange={(e) => setAppendDesc(e.target.value)}
+                rows={4}
+                placeholder="例如：再加一个数据导出 CSV 的功能"
+                className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm text-gray-800 resize-none focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+              />
+
+              {appendError && (
+                <p className="mt-2 text-sm text-red-600 bg-red-50 rounded-lg px-3 py-2">
+                  {appendError}
+                </p>
+              )}
+
+              <div className="mt-4 flex justify-end gap-3">
+                <Dialog.Close
+                  disabled={appendLoading}
+                  className="px-4 py-2 text-sm text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-60 transition-colors"
+                >
+                  取消
+                </Dialog.Close>
+                <button
+                  onClick={handleAppend}
+                  disabled={appendLoading}
+                  className="px-5 py-2 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-700 disabled:opacity-60 transition-colors"
+                >
+                  {appendLoading ? '处理中...' : '确认追加'}
+                </button>
+              </div>
+            </Dialog.Popup>
+          </Dialog.Portal>
+        </Dialog.Root>
       </div>
     )
   }
