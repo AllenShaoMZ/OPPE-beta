@@ -1,3 +1,54 @@
+[2026-05-23 00:30]
+角色：QA
+完成功能：Planner Agent 根据用户描述生成功能列表并展示给用户（feature_id: 007，第二轮）
+验收结果：通过
+各维度评分：功能完整性 8/10、数据正确性 9/10、用户体验 8/10、视觉设计 8/10、代码质量 9/10（最低分 8，高于通过线 6）
+
+已验证的 acceptance_criteria（全部 8 条通过）：
+  1. 登录后访问 /projects/new，填写描述「帮我做一个管理读书笔记的工具」，点击「开始构建」，页面跳转到 /projects/13 ✓
+     → POST /api/projects 返回 201，projectId=13，URL 精确匹配
+  2. /projects/[id] 当 status=pending 时显示「开始规划」按钮 ✓
+     → 按钮文案「开始规划」可见，项目描述正确显示
+  3. 点击「开始规划」后出现 loading 状态 ✓
+     → 按钮文案变为「规划中...」，disabled=true，约 800ms 内出现
+  4. 等待最多 90 秒，Planner 返回结果（实际约 72 秒），页面展示功能列表 ✓
+     → POST /api/projects/13/plan 返回 200，耗时约 72 秒（低于 90 秒限制）
+  5. 功能列表包含至少 5 条（实际 19 条），每条有 featureId、description、category、priority ✓
+     → 19 个 span.font-mono（featureId），19 个 category 标签（核心/增强/体验），所有条目有 priority 圆形数字
+  6. 刷新 /projects/[id] 页面后功能列表仍然存在（19 条，与刷新前一致） ✓
+     → 「开始规划」按钮刷新后不再显示，功能列表持久化验证通过
+  7. POST /api/projects/[id]/plan 返回 200，响应体含 features 数组（19 条） ✓
+     → 响应体 JSON 格式正确，features 为数组，含 featureId、category、priority、description 等字段
+  8. 访问不存在项目（/projects/99999）显示 404 页面不崩溃 ✓
+     → title「404: This page could not be found.」，非 500
+
+错误提示修复验证（Builder 修复 BUG-002）：
+  - PlannerSection.tsx 中错误提示固定为中文「规划失败，请稍后重试」（代码审查通过，!res.ok 时抛出中文 Error）
+
+代码质量：
+  - npx tsc --noEmit 零错误
+  - lib/anthropic.ts 优先读取 ANTHROPIC_AUTH_TOKEN（中转站标准变量名）
+  - route.ts 注释全部为中文（BUG-002 修复确认）
+  - PlannerSection.tsx 注释全部为中文（MINOR-002 修复确认）
+
+截图保存路径：
+  - ac0-007-login-success.png
+  - ac1-007-new-project-filled.png
+  - ac1-007-project-created.png
+  - ac2-007-pending-state.png
+  - ac3-007-loading-state.png
+  - ac4-007-after-plan-response.png
+  - ac5-007-feature-list.png（19 条功能，含 core/enhancement/ux 分类）
+  - ac5b-007-feature-detail.png
+  - ac6-007-after-reload.png（刷新后 19 条保持）
+  - ac8-007-404-handling.png
+  - ac-visual-007-project-1280px.png / 768px / 375px
+
+已更新：feature_list.json 中 id "007" passes 改为 true
+下一步建议：Builder 继续实现下一优先级功能（feature_id: 008，用户可以确认 Planner 生成的功能列表以启动构建）
+当前可运行状态：✅ 正常
+---
+
 [2026-05-22 23:50]
 角色：Builder
 完成功能：修复 feature_id: 007 QA 不通过的 BUG-001、BUG-002 及 MINOR-002
