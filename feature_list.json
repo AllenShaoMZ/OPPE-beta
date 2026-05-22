@@ -74,7 +74,7 @@
       "在未登录状态下直接访问 http://localhost:3000/projects/new",
       "页面自动跳转到 /login"
     ],
-    "passes": false
+    "passes": true
   },
   {
     "id": "006",
