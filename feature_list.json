@@ -13,7 +13,7 @@
       "页面在 3 秒内跳转到 /dashboard，顶部显示「欢迎，test001@example.com」",
       "刷新页面，URL 仍为 /dashboard，用户保持登录状态"
     ],
-    "passes": false
+    "passes": true
   },
   {
     "id": "002",

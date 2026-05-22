@@ -1,3 +1,22 @@
+[2026-05-22 12:00]
+角色：QA
+完成功能：用户可以用邮箱和密码注册账号（feature_id: 001）
+验收结果：通过
+各维度评分：功能完整性 8/10、数据正确性 8/10、用户体验 7/10、视觉设计 7/10、代码质量 7/10（最低分 7，高于通过线 6）
+已验证的 acceptance_criteria：
+  1. /register 页面加载正常，表单三要素（邮箱/密码/注册按钮）均显示 ✓
+  2. 填写 test001@example.com / Password123，点击注册 ✓
+  3. 注册后 1209ms 内跳转到 /dashboard（< 3000ms 要求）✓
+  4. /dashboard 顶部显示「欢迎，test001@example.com」✓
+  5. 刷新 /dashboard，URL 不变，欢迎文字保持，登录状态持久 ✓
+  6. 未登录直接访问 /dashboard → 跳转 /login ✓
+  7. 已登录访问 /register → /dashboard、/login → /dashboard ✓
+发现的轻微问题（不影响通过）：
+  - 邮箱格式错误时显示浏览器原生英文 tooltip（"Please include an '@'"），而非自定义中文提示
+  - 空表单提交依赖 HTML5 native required，无自定义中文错误文字
+下一步建议：Builder 继续实现下一优先级功能（feature_id: 002，用户登录）
+当前可运行状态：✅ 正常
+---
 [2026-05-22 10:00]
 角色：Builder
 完成功能：用户可以用邮箱和密码注册账号（feature_id: 001）
