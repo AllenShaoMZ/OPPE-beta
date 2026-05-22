@@ -1,0 +1,25 @@
+[2026-05-22 10:00]
+角色：Builder
+完成功能：用户可以用邮箱和密码注册账号（feature_id: 001）
+技术细节：
+  - 引入 bcryptjs（非技术栈列表内）用于密码哈希，原因：NextAuth Credentials 提供商必须在服务端校验密码，需要单向哈希函数。技术栈列表内无可替代方案，bcryptjs 是纯 JS 实现的 bcrypt，无 native addon 依赖，适合 Serverless 环境。
+  - 新建 lib/auth.ts：NextAuth v5 配置，使用 Credentials 提供商，JWT session 策略
+  - 新建 app/api/auth/[...nextauth]/route.ts：NextAuth Route Handler
+  - 新建 app/api/register/route.ts：注册 API，使用 zod 校验，bcryptjs 哈希密码后写入数据库
+  - 新建 app/(auth)/register/page.tsx：注册页面（客户端组件，调用 API + signIn + 跳转 dashboard）
+  - 新建 app/(auth)/login/page.tsx：登录页面（客户端组件）
+  - 新建 app/dashboard/page.tsx：控制台页面（服务端组件，server-side session 保护）
+  - 新建 middleware.ts：使用 next-auth/jwt 的 getToken 处理路由守卫（避免 bcryptjs 在 Edge Runtime 不可用）
+  - 新建 app/components/Providers.tsx：客户端 SessionProvider 包装
+  - 修改 app/layout.tsx：加入 Providers 包装
+  - 修改 tailwind.config.ts：补全 shadcn CSS 变量对应的颜色映射（修复初始化遗留的 CSS 构建错误）
+  - 修改 app/globals.css：移除 outline-ring/50（该 Tailwind 类在 v3 中不支持，为初始化遗留问题）
+  - 数据库 schema 无需修改，User 表已有 email/password/name 字段，migration 已存在
+遇到问题：
+  1. bcryptjs 在 Edge Runtime（middleware）不可用 → 将 middleware 改用 next-auth/jwt 的 getToken，绕过 Edge 限制
+  2. zod v4 的 ZodError 结构从 .errors[] 改为 .issues[]，已修正
+  3. Next.js Route Handler 文件不允许 export 非方法名的成员 → 将 registerSchema 改为模块内非导出常量
+  4. globals.css 中 border-border 和 outline-ring/50 为初始化时的 shadcn 遗留问题 → 修复 tailwind.config.ts 并移除 outline-ring/50
+下一步建议：QA Agent 运行 Playwright 验证 feature_id: 001 的所有验收条件，然后 Builder 实现下一个优先级功能
+当前可运行状态：✅ 正常（tsc --noEmit 通过，npm run build 构建成功）
+---

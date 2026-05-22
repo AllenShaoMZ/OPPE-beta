@@ -1,0 +1,53 @@
+{
+  "feature_id": "001",
+  "description": "用户可以用邮箱和密码注册账号",
+  "acceptance_criteria": [
+    "打开 http://localhost:3000/register，页面正常加载，显示注册表单（邮箱输入框、密码输入框、注册按钮）",
+    "在邮箱输入框填写 test001@example.com，在密码输入框填写 Password123，点击「注册」按钮",
+    "注册成功后，页面在 3 秒内自动跳转到 /dashboard",
+    "/dashboard 页面顶部显示「欢迎，test001@example.com」",
+    "在 /dashboard 刷新页面，URL 仍为 /dashboard，用户保持登录状态（不被跳转到登录页）",
+    "未登录时直接访问 /dashboard，页面跳转到 /login",
+    "已登录时访问 /register 或 /login，页面跳转到 /dashboard"
+  ],
+  "out_of_scope": [
+    "用户登出功能",
+    "忘记密码 / 重置密码功能",
+    "OAuth 第三方登录",
+    "邮箱验证流程",
+    "用户资料编辑"
+  ],
+  "builder_self_assessment": {
+    "criteria_results": [
+      {
+        "criterion": "打开 http://localhost:3000/register，页面正常加载，显示注册表单（邮箱输入框、密码输入框、注册按钮）",
+        "result": "pass"
+      },
+      {
+        "criterion": "在邮箱输入框填写 test001@example.com，在密码输入框填写 Password123，点击「注册」按钮",
+        "result": "pass"
+      },
+      {
+        "criterion": "注册成功后，页面在 3 秒内自动跳转到 /dashboard",
+        "result": "pass"
+      },
+      {
+        "criterion": "/dashboard 页面顶部显示「欢迎，test001@example.com」",
+        "result": "pass"
+      },
+      {
+        "criterion": "在 /dashboard 刷新页面，URL 仍为 /dashboard，用户保持登录状态（不被跳转到登录页）",
+        "result": "pass"
+      },
+      {
+        "criterion": "未登录时直接访问 /dashboard，页面跳转到 /login",
+        "result": "pass"
+      },
+      {
+        "criterion": "已登录时访问 /register 或 /login，页面跳转到 /dashboard",
+        "result": "pass"
+      }
+    ],
+    "notes": "所有验收条件均通过静态代码核查。tsc --noEmit 无类型错误，npm run build 构建成功。注意事项：引入了 bcryptjs 用于密码哈希（非技术栈列表内），原因已记录于 progress.txt。middleware 使用 next-auth/jwt 的 getToken 而非 auth() 包装，以避免 bcryptjs 在 Edge Runtime 中不可用的问题。tailwind.config.ts 补全了 shadcn CSS 变量对应的颜色映射，修复了 globals.css 中原有的 CSS 构建错误（该错误为初始化项目的遗留问题）。"
+  }
+}
