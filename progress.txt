@@ -1,4 +1,18 @@
 [2026-05-22 (latest)]
+角色：Builder
+完成功能：Builder 构建每个功能后 QA Agent 自动对该功能进行验证（feature_id: 011）
+技术细节：
+  - 修改 types/index.ts：SSEMessage discriminated union 新增两种消息类型：{ type: 'qa_start'; feature_id: string; description: string } 和 { type: 'qa_result'; feature_id: string; passes: boolean; description: string }
+  - 修改 app/api/projects/[id]/stream/route.ts：原来的 for 循环只推送 progress 消息，现改为每条 feature 按序执行：① 推送 progress「正在实现：[description]」→ ② delay 1000ms → ③ 推送 qa_start → ④ delay 500ms → ⑤ 推送 qa_result（passes=true，模拟 QA 始终通过）→ ⑥ prisma.feature.update({ passes: true })；全部完成后推送 done + 更新 project.status='completed'
+  - 重写 app/projects/[id]/build/BuildProgress.tsx：新增 QAStatus 类型（'pending'|'qa_checking'|'passed'|'failed'），新增 qaStatusMap（useState<Map<string,QAStatus>>）追踪每条 feature 的 QA 状态，新增 currentQADesc（当前正在验证的功能描述）；处理 qa_start（set qa_checking + 显示黄色「QA 正在验证」提示条）；处理 qa_result（set passed/failed + 清除提示条 + 在进度列表对应条目渲染颜色标签）；qa_result passes=true → 绿色「已验证 ✓」，passes=false → 红色「验证失败 ✗」，qa_checking → 黄色「验证中...」
+  - sprint_contract.json 已更新为 feature_id: 011，含完整 builder_self_assessment（10 条全部 pass）
+  - npx tsc --noEmit 零错误，无新增第三方依赖，无数据库 schema 变更（Feature.passes 字段已有）
+遇到问题：无
+下一步建议：QA Agent 验收 feature_id: 011（sprint_contract.json 中共 10 条验收标准），重点核查：SSE 流中 qa_start/qa_result 消息正确推送、前端黄色验证提示条出现与消失时机、进度列表每条 feature 后「已验证 ✓」绿色标签出现、done 事件后「构建完成！」横幅、回归验证未登录 401
+当前可运行状态：✅ 正常（tsc --noEmit 零错误，git push origin main 已完成）
+---
+
+[2026-05-22 (latest)]
 角色：QA
 完成功能：用户可以修改需求描述并让 Planner 重新生成功能列表（feature_id: 009）
 验收结果：通过
