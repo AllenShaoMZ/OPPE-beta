@@ -10,6 +10,15 @@
   }
 }
 
+/* Feature 028: page enter animation */
+@keyframes pageEnter {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.page-enter {
+  animation: pageEnter 0.22s ease-out;
+}
+
 /* Feature 025：打字指示器三点动画 */
 @keyframes typing-dot {
   0%, 60%, 100% { transform: translateY(0); opacity: 0.4; }

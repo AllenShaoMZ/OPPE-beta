@@ -19,7 +19,9 @@
     "id": "002",
     "category": "core",
     "priority": 2,
-    "dependencies": ["001"],
+    "dependencies": [
+      "001"
+    ],
     "description": "用户可以用已注册的邮箱和密码登录",
     "steps": [
       "打开 http://localhost:3000/login",
@@ -35,7 +37,9 @@
     "id": "003",
     "category": "core",
     "priority": 3,
-    "dependencies": ["001"],
+    "dependencies": [
+      "001"
+    ],
     "description": "用户输入错误密码时登录失败并看到错误提示",
     "steps": [
       "打开 http://localhost:3000/login",
@@ -51,7 +55,9 @@
     "id": "004",
     "category": "core",
     "priority": 4,
-    "dependencies": ["002"],
+    "dependencies": [
+      "002"
+    ],
     "description": "用户可以退出登录",
     "steps": [
       "以已登录状态访问 http://localhost:3000/dashboard",
@@ -66,7 +72,9 @@
     "id": "005",
     "category": "core",
     "priority": 5,
-    "dependencies": ["002"],
+    "dependencies": [
+      "002"
+    ],
     "description": "未登录用户访问受保护页面时被重定向到登录页",
     "steps": [
       "在未登录状态下直接访问 http://localhost:3000/dashboard",
@@ -80,7 +88,9 @@
     "id": "006",
     "category": "core",
     "priority": 6,
-    "dependencies": ["002"],
+    "dependencies": [
+      "002"
+    ],
     "description": "用户可以在首页创建新项目并描述工具需求",
     "steps": [
       "以已登录状态访问 http://localhost:3000/dashboard",
@@ -96,7 +106,9 @@
     "id": "007",
     "category": "core",
     "priority": 7,
-    "dependencies": ["006"],
+    "dependencies": [
+      "006"
+    ],
     "description": "Planner Agent 根据用户描述生成功能列表并展示给用户",
     "steps": [
       "在 /projects/new 页面输入「帮我追踪每天喝水量」并提交",
@@ -111,7 +123,9 @@
     "id": "008",
     "category": "core",
     "priority": 8,
-    "dependencies": ["007"],
+    "dependencies": [
+      "007"
+    ],
     "description": "用户可以确认 Planner 生成的功能列表以启动构建",
     "steps": [
       "在 /projects/[id] 页面看到 Planner 生成的功能列表",
@@ -126,7 +140,9 @@
     "id": "009",
     "category": "core",
     "priority": 9,
-    "dependencies": ["007"],
+    "dependencies": [
+      "007"
+    ],
     "description": "用户可以修改需求描述并让 Planner 重新生成功能列表",
     "steps": [
       "在 /projects/[id] 页面看到 Planner 生成的功能列表",
@@ -142,7 +158,9 @@
     "id": "010",
     "category": "core",
     "priority": 10,
-    "dependencies": ["008"],
+    "dependencies": [
+      "008"
+    ],
     "description": "Builder Agent 开始构建后通过 SSE 实时推送进度",
     "steps": [
       "用户确认功能列表后，在 /projects/[id] 页面观察进度区域",
@@ -157,7 +175,9 @@
     "id": "011",
     "category": "core",
     "priority": 11,
-    "dependencies": ["010"],
+    "dependencies": [
+      "010"
+    ],
     "description": "Builder 构建每个功能后 QA Agent 自动对该功能进行验证",
     "steps": [
       "在 /projects/[id] 页面等待 Builder 完成第一个功能",
@@ -172,7 +192,9 @@
     "id": "012",
     "category": "core",
     "priority": 12,
-    "dependencies": ["011"],
+    "dependencies": [
+      "011"
+    ],
     "description": "所有功能构建并验证完成后生成可访问的工具链接",
     "steps": [
       "等待 /projects/[id] 页面所有功能条目完成构建和 QA 验证",
@@ -187,7 +209,9 @@
     "id": "013",
     "category": "core",
     "priority": 13,
-    "dependencies": ["012"],
+    "dependencies": [
+      "012"
+    ],
     "description": "用户可以复制工具的分享链接",
     "steps": [
       "在 /projects/[id] 页面构建完成后，找到分享链接区域",
@@ -202,7 +226,9 @@
     "id": "014",
     "category": "core",
     "priority": 14,
-    "dependencies": ["010"],
+    "dependencies": [
+      "010"
+    ],
     "description": "构建过程中显示整体进度百分比",
     "steps": [
       "用户确认功能列表后，在 /projects/[id] 页面观察进度条",
@@ -217,7 +243,9 @@
     "id": "015",
     "category": "core",
     "priority": 15,
-    "dependencies": ["006"],
+    "dependencies": [
+      "006"
+    ],
     "description": "用户可以在 Dashboard 查看所有已创建的项目",
     "steps": [
       "以已登录状态访问 http://localhost:3000/dashboard",
@@ -232,7 +260,9 @@
     "id": "016",
     "category": "core",
     "priority": 16,
-    "dependencies": ["015"],
+    "dependencies": [
+      "015"
+    ],
     "description": "用户可以从 Dashboard 点击进入已有项目的详情页",
     "steps": [
       "以已登录状态访问 http://localhost:3000/dashboard",
@@ -247,7 +277,9 @@
     "id": "017",
     "category": "enhancement",
     "priority": 17,
-    "dependencies": ["012"],
+    "dependencies": [
+      "012"
+    ],
     "description": "用户可以查看项目的完整构建历史记录",
     "steps": [
       "访问一个已完成构建的项目页面 /projects/[id]",
@@ -262,7 +294,9 @@
     "id": "018",
     "category": "enhancement",
     "priority": 18,
-    "dependencies": ["012"],
+    "dependencies": [
+      "012"
+    ],
     "description": "用户可以在构建完成后追加新的功能需求",
     "steps": [
       "访问一个已完成构建的项目页面 /projects/[id]",
@@ -277,7 +311,9 @@
     "id": "019",
     "category": "enhancement",
     "priority": 19,
-    "dependencies": ["011"],
+    "dependencies": [
+      "011"
+    ],
     "description": "用户可以对验证失败的功能单独重试构建",
     "steps": [
       "访问一个包含验证失败功能的项目页面 /projects/[id]",
@@ -292,7 +328,9 @@
     "id": "020",
     "category": "enhancement",
     "priority": 20,
-    "dependencies": ["015"],
+    "dependencies": [
+      "015"
+    ],
     "description": "用户可以删除不需要的项目",
     "steps": [
       "以已登录状态访问 http://localhost:3000/dashboard",
@@ -307,7 +345,9 @@
     "id": "021",
     "category": "enhancement",
     "priority": 21,
-    "dependencies": ["006"],
+    "dependencies": [
+      "006"
+    ],
     "description": "用户可以为项目设置自定义名称",
     "steps": [
       "访问 /projects/[id] 页面",
@@ -323,7 +363,9 @@
     "id": "022",
     "category": "enhancement",
     "priority": 22,
-    "dependencies": ["007"],
+    "dependencies": [
+      "007"
+    ],
     "description": "用户可以在对话框中与 Agent 进行多轮对话细化需求",
     "steps": [
       "在 /projects/new 页面输入「帮我做一个待办事项工具」并提交",
@@ -338,7 +380,9 @@
     "id": "023",
     "category": "ux",
     "priority": 23,
-    "dependencies": ["011"],
+    "dependencies": [
+      "011"
+    ],
     "description": "构建失败时页面展示具体的失败原因",
     "steps": [
       "访问一个包含构建失败功能的项目页面 /projects/[id]",
@@ -347,13 +391,19 @@
       "展开区域显示具体错误信息文字，长度超过 10 个字符",
       "错误信息不是「未知错误」等模糊描述"
     ],
-    "passes": false
+    "passes": true
   },
   {
     "id": "024",
     "category": "ux",
     "priority": 24,
-    "dependencies": ["001", "002", "006", "010", "012"],
+    "dependencies": [
+      "001",
+      "002",
+      "006",
+      "010",
+      "012"
+    ],
     "description": "页面在移动端（375px 宽度）可正常显示和使用",
     "steps": [
       "在浏览器开发者工具中将视窗宽度设置为 375px",
@@ -362,13 +412,15 @@
       "访问 /projects/new，文本输入框宽度自适应，「开始构建」按钮可点击",
       "访问 /projects/[id]，功能列表和进度条可正常显示，无横向滚动条"
     ],
-    "passes": false
+    "passes": true
   },
   {
     "id": "025",
     "category": "ux",
     "priority": 25,
-    "dependencies": ["007"],
+    "dependencies": [
+      "007"
+    ],
     "description": "用户在等待 Agent 响应时看到加载动画而非空白",
     "steps": [
       "在 /projects/new 提交需求后，立即观察页面",
@@ -377,13 +429,15 @@
       "功能列表出现后加载动画消失",
       "整个过程中页面不出现空白区域超过 1 秒"
     ],
-    "passes": false
+    "passes": true
   },
   {
     "id": "026",
     "category": "ux",
     "priority": 26,
-    "dependencies": ["001"],
+    "dependencies": [
+      "001"
+    ],
     "description": "用户注册时邮箱格式不正确会看到即时验证提示",
     "steps": [
       "打开 http://localhost:3000/register",
@@ -392,13 +446,15 @@
       "邮箱输入框下方显示红色提示文字「请输入有效的邮箱地址」",
       "清空并填写正确格式 test@example.com 后，红色提示消失"
     ],
-    "passes": false
+    "passes": true
   },
   {
     "id": "027",
     "category": "ux",
     "priority": 27,
-    "dependencies": ["001"],
+    "dependencies": [
+      "001"
+    ],
     "description": "用户注册时密码少于 8 位会看到验证提示",
     "steps": [
       "打开 http://localhost:3000/register",
@@ -407,13 +463,15 @@
       "密码输入框下方显示红色提示文字，包含「至少 8 位」相关描述",
       "清空并填写「abc12345」（8 位）后，红色提示消失"
     ],
-    "passes": false
+    "passes": true
   },
   {
     "id": "028",
     "category": "ux",
     "priority": 28,
-    "dependencies": ["002"],
+    "dependencies": [
+      "002"
+    ],
     "description": "页面切换时有平滑过渡动画，不出现白屏闪烁",
     "steps": [
       "以已登录状态访问 http://localhost:3000/dashboard",
@@ -422,13 +480,15 @@
       "返回浏览器后退按钮回到 /dashboard",
       "页面切换过程中不出现全白或全黑的闪烁帧"
     ],
-    "passes": false
+    "passes": true
   },
   {
     "id": "029",
     "category": "ux",
     "priority": 29,
-    "dependencies": ["006"],
+    "dependencies": [
+      "006"
+    ],
     "description": "用户在需求输入框中可以看到示例提示文字",
     "steps": [
       "以已登录状态访问 http://localhost:3000/projects/new",
@@ -437,13 +497,15 @@
       "点击输入框，占位文字消失",
       "不输入任何内容点击输入框外部，占位文字重新出现"
     ],
-    "passes": false
+    "passes": true
   },
   {
     "id": "030",
     "category": "ux",
     "priority": 30,
-    "dependencies": ["012"],
+    "dependencies": [
+      "012"
+    ],
     "description": "构建完成后用户看到明显的成功状态视觉反馈",
     "steps": [
       "等待 /projects/[id] 页面所有功能完成构建",
@@ -452,6 +514,6 @@
       "工具访问链接以突出样式展示（如大按钮或高亮卡片）",
       "成功状态在刷新页面后仍然显示"
     ],
-    "passes": false
+    "passes": true
   }
 ]

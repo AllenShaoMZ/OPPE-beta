@@ -37,4 +37,4 @@ export type SSEMessage =
   | { type: 'done'; feature_id: string }
   | { type: 'error'; message: string }
   | { type: 'qa_start'; feature_id: string; description: string }
-  | { type: 'qa_result'; feature_id: string; passes: boolean; description: string }
+  | { type: 'qa_result'; feature_id: string; passes: boolean; description: string; errorMessage?: string }

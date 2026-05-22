@@ -22,6 +22,10 @@ export default function BuildProgress({ projectId, totalFeatures }: BuildProgres
   const [qaStatusMap, setQAStatusMap] = useState<Map<string, QAStatus>>(new Map())
   // 当前正在 QA 验证的功能描述
   const [currentQADesc, setCurrentQADesc] = useState<string | null>(null)
+  // Feature 023：各 feature 的失败原因
+  const [errorMessages, setErrorMessages] = useState<Record<string, string>>({})
+  // Feature 023：展开状态（featureId → 是否展开）
+  const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({})
 
   useEffect(() => {
     // 建立 SSE 连接
@@ -54,6 +58,10 @@ export default function BuildProgress({ projectId, totalFeatures }: BuildProgres
           })
           // 清除「正在验证」提示（等待下一条 qa_start 或结束）
           setCurrentQADesc(null)
+          // Feature 023：存储失败原因
+          if (!data.passes && data.errorMessage) {
+            setErrorMessages((prev) => ({ ...prev, [data.feature_id]: data.errorMessage as string }))
+          }
         } else if (data.type === 'done') {
           setDone(true)
           es.close()
@@ -83,6 +91,11 @@ export default function BuildProgress({ projectId, totalFeatures }: BuildProgres
   const total = totalFeatures
   const percent = total > 0 ? Math.round((completedCount / total) * 100) : 0
   const displayPercent = done ? 100 : percent
+
+  // Feature 023：展开/收起单个 feature 的错误详情
+  function toggleExpand(featureId: string) {
+    setExpandedIds((prev) => ({ ...prev, [featureId]: !prev[featureId] }))
+  }
 
   return (
     <div className="bg-white rounded-xl border border-gray-200 shadow-sm mt-6">
@@ -131,26 +144,43 @@ export default function BuildProgress({ projectId, totalFeatures }: BuildProgres
           const qaStatus: QAStatus | undefined = qaEntry ? qaEntry[1] : undefined
 
           return (
-            <li key={index} className="px-6 py-3 text-sm text-gray-700 flex items-start gap-2">
-              <span className="shrink-0 mt-0.5 w-4 h-4 rounded-full bg-blue-100 flex items-center justify-center">
-                <span className="w-1.5 h-1.5 rounded-full bg-blue-500" />
-              </span>
-              <span className="flex-1">{msg}</span>
-              {/* QA 状态标签 */}
-              {qaStatus === 'qa_checking' && (
-                <span className="shrink-0 text-xs px-2 py-0.5 rounded-full font-medium bg-yellow-100 text-yellow-700">
-                  验证中...
+            <li key={index} className="px-6 py-3 text-sm text-gray-700">
+              <div className="flex items-start gap-2">
+                <span className="shrink-0 mt-0.5 w-4 h-4 rounded-full bg-blue-100 flex items-center justify-center">
+                  <span className="w-1.5 h-1.5 rounded-full bg-blue-500" />
                 </span>
-              )}
-              {qaStatus === 'passed' && (
-                <span className="shrink-0 text-xs px-2 py-0.5 rounded-full font-medium bg-green-100 text-green-700">
-                  已验证 ✓
-                </span>
-              )}
-              {qaStatus === 'failed' && (
-                <span className="shrink-0 text-xs px-2 py-0.5 rounded-full font-medium bg-red-100 text-red-700">
-                  验证失败 ✗
-                </span>
+                <span className="flex-1">{msg}</span>
+                {/* QA 状态标签 */}
+                {qaStatus === 'qa_checking' && (
+                  <span className="shrink-0 text-xs px-2 py-0.5 rounded-full font-medium bg-yellow-100 text-yellow-700">
+                    验证中...
+                  </span>
+                )}
+                {qaStatus === 'passed' && (
+                  <span className="shrink-0 text-xs px-2 py-0.5 rounded-full font-medium bg-green-100 text-green-700">
+                    已验证 ✓
+                  </span>
+                )}
+                {qaStatus === 'failed' && (
+                  <div className="flex items-center gap-1 shrink-0">
+                    <span className="text-xs px-2 py-0.5 rounded-full font-medium bg-red-100 text-red-700">
+                      验证失败 ✗
+                    </span>
+                    <button
+                      onClick={() => qaEntry && toggleExpand(qaEntry[0])}
+                      className="text-xs text-red-500 hover:text-red-700 underline"
+                    >
+                      {qaEntry && expandedIds[qaEntry[0]] ? '收起' : '详情'}
+                    </button>
+                  </div>
+                )}
+              </div>
+              {/* Feature 023：展开后显示具体错误信息 */}
+              {qaStatus === 'failed' && qaEntry && expandedIds[qaEntry[0]] && (
+                <div className="mt-2 ml-6 px-3 py-2 bg-red-50 rounded-lg text-xs text-red-700 border border-red-100">
+                  <span className="font-medium">错误详情：</span>
+                  {errorMessages[qaEntry[0]] ?? '构建过程中发生错误，请检查服务端日志以获取更多信息'}
+                </div>
               )}
             </li>
           )

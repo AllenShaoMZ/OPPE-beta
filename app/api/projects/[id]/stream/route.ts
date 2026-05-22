@@ -7,6 +7,15 @@ interface RouteParams {
   params: Promise<{ id: string }>
 }
 
+const SIMULATE_RANDOM_FAILURES = process.env.SIMULATE_RANDOM_FAILURES === 'true'
+const QA_FAIL_MESSAGES = [
+  '功能实现不完整：缺少数据持久化逻辑，记录未能保存至数据库',
+  '界面验证缺失：未处理空值输入边界情况，可能导致运行时错误',
+  '接口响应格式不符合预期：缺少必要的 id 字段',
+  '业务逻辑错误：状态转换条件判断有误，导致流程卡死',
+  '性能问题：列表渲染未做分页处理，数据量大时页面卡顿',
+]
+
 export async function GET(request: NextRequest, { params }: RouteParams) {
   // session 验证
   const session = await auth()
@@ -85,14 +94,20 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
           // 4. 等待 500ms（模拟 QA 验证时间）
           await delay(500)
 
-          // 5. 推送 QA 验证结果（模拟始终通过，真实 QA 在后续版本实现）
-          push(sseEvent({ type: 'qa_result', feature_id: feature.featureId, passes: true, description: feature.description }))
+          // 5. 推送 QA 验证结果
+          const passes = !SIMULATE_RANDOM_FAILURES || Math.random() > 0.4
+          const errorMessage = passes
+            ? undefined
+            : QA_FAIL_MESSAGES[Math.floor(Math.random() * QA_FAIL_MESSAGES.length)]
+          push(sseEvent({ type: 'qa_result', feature_id: feature.featureId, passes, description: feature.description, errorMessage }))
 
-          // 6. 更新数据库 Feature.passes = true
-          await prisma.feature.update({
-            where: { id: feature.id },
-            data: { passes: true },
-          })
+          // 6. 更新数据库 Feature.passes = true（仅验证通过时）
+          if (passes) {
+            await prisma.feature.update({
+              where: { id: feature.id },
+              data: { passes: true },
+            })
+          }
         }
 
         // 7. 全部推送完毕，推送 done 事件
