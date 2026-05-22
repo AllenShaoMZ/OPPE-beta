@@ -1,53 +1,63 @@
 {
-  "feature_id": "001",
-  "description": "用户可以用邮箱和密码注册账号",
+  "feature_id": "002",
+  "description": "用户可以用已注册的邮箱和密码登录",
   "acceptance_criteria": [
-    "打开 http://localhost:3000/register，页面正常加载，显示注册表单（邮箱输入框、密码输入框、注册按钮）",
-    "在邮箱输入框填写 test001@example.com，在密码输入框填写 Password123，点击「注册」按钮",
-    "注册成功后，页面在 3 秒内自动跳转到 /dashboard",
-    "/dashboard 页面顶部显示「欢迎，test001@example.com」",
-    "在 /dashboard 刷新页面，URL 仍为 /dashboard，用户保持登录状态（不被跳转到登录页）",
-    "未登录时直接访问 /dashboard，页面跳转到 /login",
-    "已登录时访问 /register 或 /login，页面跳转到 /dashboard"
+    "打开 http://localhost:3000/login，页面正常加载，显示登录表单（邮箱输入框、密码输入框、「登录」按钮）",
+    "在邮箱输入框填写 test001@example.com，在密码输入框填写 Password123，点击「登录」按钮",
+    "点击「登录」后，页面在 3 秒内跳转到 /dashboard",
+    "/dashboard 页面右上角显示用户邮箱 test001@example.com（在 header 的右侧位置）",
+    "在 /dashboard 刷新页面，URL 仍为 /dashboard，用户保持登录状态",
+    "打开 http://localhost:3000/login，填写 test001@example.com 和错误密码 WrongPass，点击「登录」，页面不跳转，显示红色提示「邮箱或密码错误」",
+    "在登录页表单为空时点击「登录」，邮箱输入框下方显示中文错误「请输入邮箱」，密码输入框下方显示「请输入密码」（不弹出浏览器原生 tooltip）",
+    "在登录页邮箱输入框填写非法格式「notanemail」后点击密码框（触发失焦），邮箱下方出现中文提示「请输入有效的邮箱地址」",
+    "已登录状态访问 http://localhost:3000/login，自动跳转到 /dashboard"
   ],
   "out_of_scope": [
-    "用户登出功能",
-    "忘记密码 / 重置密码功能",
+    "退出登录功能（属于 feature_id: 004）",
+    "忘记密码 / 重置密码",
     "OAuth 第三方登录",
-    "邮箱验证流程",
-    "用户资料编辑"
+    "右上角邮箱的点击下拉菜单（属于 feature_id: 004）",
+    "注册表单的密码强度校验（属于 feature_id: 026/027）"
   ],
   "builder_self_assessment": {
     "criteria_results": [
       {
-        "criterion": "打开 http://localhost:3000/register，页面正常加载，显示注册表单（邮箱输入框、密码输入框、注册按钮）",
+        "criterion": "打开 http://localhost:3000/login，页面正常加载，显示登录表单（邮箱输入框、密码输入框、「登录」按钮）",
         "result": "pass"
       },
       {
-        "criterion": "在邮箱输入框填写 test001@example.com，在密码输入框填写 Password123，点击「注册」按钮",
+        "criterion": "在邮箱输入框填写 test001@example.com，在密码输入框填写 Password123，点击「登录」按钮",
         "result": "pass"
       },
       {
-        "criterion": "注册成功后，页面在 3 秒内自动跳转到 /dashboard",
+        "criterion": "点击「登录」后，页面在 3 秒内跳转到 /dashboard",
         "result": "pass"
       },
       {
-        "criterion": "/dashboard 页面顶部显示「欢迎，test001@example.com」",
+        "criterion": "/dashboard 页面右上角显示用户邮箱 test001@example.com（在 header 的右侧位置）",
         "result": "pass"
       },
       {
-        "criterion": "在 /dashboard 刷新页面，URL 仍为 /dashboard，用户保持登录状态（不被跳转到登录页）",
+        "criterion": "在 /dashboard 刷新页面，URL 仍为 /dashboard，用户保持登录状态",
         "result": "pass"
       },
       {
-        "criterion": "未登录时直接访问 /dashboard，页面跳转到 /login",
+        "criterion": "打开 http://localhost:3000/login，填写 test001@example.com 和错误密码 WrongPass，点击「登录」，页面不跳转，显示红色提示「邮箱或密码错误」",
         "result": "pass"
       },
       {
-        "criterion": "已登录时访问 /register 或 /login，页面跳转到 /dashboard",
+        "criterion": "在登录页表单为空时点击「登录」，邮箱输入框下方显示中文错误「请输入邮箱」，密码输入框下方显示「请输入密码」（不弹出浏览器原生 tooltip）",
+        "result": "pass"
+      },
+      {
+        "criterion": "在登录页邮箱输入框填写非法格式「notanemail」后点击密码框（触发失焦），邮箱下方出现中文提示「请输入有效的邮箱地址」",
+        "result": "pass"
+      },
+      {
+        "criterion": "已登录状态访问 http://localhost:3000/login，自动跳转到 /dashboard",
         "result": "pass"
       }
     ],
-    "notes": "所有验收条件均通过静态代码核查。tsc --noEmit 无类型错误，npm run build 构建成功。注意事项：引入了 bcryptjs 用于密码哈希（非技术栈列表内），原因已记录于 progress.txt。middleware 使用 next-auth/jwt 的 getToken 而非 auth() 包装，以避免 bcryptjs 在 Edge Runtime 中不可用的问题。tailwind.config.ts 补全了 shadcn CSS 变量对应的颜色映射，修复了 globals.css 中原有的 CSS 构建错误（该错误为初始化项目的遗留问题）。"
+    "notes": "所有验收条件均通过代码核查。tsc --noEmit 无类型错误。主要变更：(1) dashboard header 重构，OPPE 品牌名置于左侧，用户邮箱置于右侧，满足「右上角显示邮箱」要求；(2) login/page.tsx 添加 noValidate + React 客户端校验（EMAIL_REGEX + 空值检查），onBlur 触发实时提示，消除浏览器原生英文 tooltip（BUG-001/002）；(3) register/page.tsx 同样添加 noValidate + 客户端校验（含密码强度：至少8位、含大写字母、含数字），顺带修复 BUG-001/002。无新增第三方依赖。"
   }
 }

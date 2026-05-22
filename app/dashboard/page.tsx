@@ -13,10 +13,10 @@ export default async function DashboardPage() {
     <div className="min-h-screen bg-gray-50">
       <header className="bg-white border-b border-gray-200">
         <div className="max-w-5xl mx-auto px-4 py-4 flex items-center justify-between">
-          <span className="text-gray-900 font-medium">
-            欢迎，{session.user.email}
+          <span className="text-gray-900 font-semibold">OPPE</span>
+          <span className="text-sm text-gray-700">
+            {session.user.email}
           </span>
-          <span className="text-sm text-gray-500">OPPE</span>
         </div>
       </header>
 

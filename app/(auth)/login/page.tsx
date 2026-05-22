@@ -5,16 +5,47 @@ import { useRouter } from 'next/navigation'
 import { signIn } from 'next-auth/react'
 import Link from 'next/link'
 
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+function validateEmail(value: string): string {
+  if (!value.trim()) return '请输入邮箱'
+  if (!EMAIL_REGEX.test(value)) return '请输入有效的邮箱地址'
+  return ''
+}
+
+function validatePassword(value: string): string {
+  if (!value) return '请输入密码'
+  return ''
+}
+
 export default function LoginPage() {
   const router = useRouter()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [error, setError] = useState('')
+  const [emailError, setEmailError] = useState('')
+  const [passwordError, setPasswordError] = useState('')
+  const [serverError, setServerError] = useState('')
   const [loading, setLoading] = useState(false)
+
+  function handleEmailBlur() {
+    setEmailError(validateEmail(email))
+  }
+
+  function handlePasswordBlur() {
+    setPasswordError(validatePassword(password))
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
-    setError('')
+    setServerError('')
+
+    // 客户端校验
+    const eErr = validateEmail(email)
+    const pErr = validatePassword(password)
+    setEmailError(eErr)
+    setPasswordError(pErr)
+    if (eErr || pErr) return
+
     setLoading(true)
 
     const result = await signIn('credentials', {
@@ -24,7 +55,7 @@ export default function LoginPage() {
     })
 
     if (result?.error) {
-      setError('邮箱或密码错误，请重试')
+      setServerError('邮箱或密码错误，请重试')
       setLoading(false)
       return
     }
@@ -39,7 +70,7 @@ export default function LoginPage() {
           登录
         </h1>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} noValidate className="space-y-4">
           <div>
             <label
               htmlFor="email"
@@ -51,11 +82,17 @@ export default function LoginPage() {
               id="email"
               type="email"
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              onChange={(e) => {
+                setEmail(e.target.value)
+                if (emailError) setEmailError(validateEmail(e.target.value))
+              }}
+              onBlur={handleEmailBlur}
               placeholder="请输入邮箱"
-              required
               className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
             />
+            {emailError && (
+              <p className="mt-1 text-xs text-red-600">{emailError}</p>
+            )}
           </div>
 
           <div>
@@ -69,16 +106,22 @@ export default function LoginPage() {
               id="password"
               type="password"
               value={password}
-              onChange={(e) => setPassword(e.target.value)}
+              onChange={(e) => {
+                setPassword(e.target.value)
+                if (passwordError) setPasswordError(validatePassword(e.target.value))
+              }}
+              onBlur={handlePasswordBlur}
               placeholder="请输入密码"
-              required
               className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
             />
+            {passwordError && (
+              <p className="mt-1 text-xs text-red-600">{passwordError}</p>
+            )}
           </div>
 
-          {error && (
+          {serverError && (
             <p className="text-sm text-red-600 bg-red-50 px-3 py-2 rounded-lg">
-              {error}
+              {serverError}
             </p>
           )}
 
