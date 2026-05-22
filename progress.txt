@@ -1,3 +1,35 @@
+[2026-05-22 16:00]
+角色：QA
+完成功能：用户可以用已注册的邮箱和密码登录（feature_id: 002）
+验收结果：通过
+各维度评分：功能完整性 8/10、数据正确性 9/10、用户体验 8/10、视觉设计 8/10、代码质量 8/10（最低分 8，高于通过线 6）
+已验证的 acceptance_criteria（共 9 条，全部通过）：
+  1. /login 页面正常加载，显示邮箱输入框（placeholder="请输入邮箱"）、密码输入框（placeholder="请输入密码"）、「登录」按钮，form 设有 noValidate ✓
+  2. 填写 test001@example.com / Password123，邮箱值和密码均正确填入 ✓
+  3. 点击「登录」后 504ms 跳转到 /dashboard（< 3000ms 要求）✓
+  4. /dashboard header 右上角 span 内容完全匹配 test001@example.com ✓
+  5. 刷新 /dashboard，URL 仍为 /dashboard，邮箱仍显示（JWT session 持久） ✓
+  6. 错误密码 WrongPass → 页面不跳转，显示「邮箱或密码错误，请重试」（红色提示，266ms 内出现） ✓
+  7. (BUG-002) 空表单提交 → 「请输入邮箱」+「请输入密码」，无浏览器原生 required tooltip ✓
+  8. (BUG-001) 填写 notanemail 后失焦 → 「请输入有效的邮箱地址」（红色中文提示） ✓
+  9. 已登录状态访问 /login → 自动跳转 /dashboard ✓
+补充验证（UX/视觉）：
+  - Tab 键焦点顺序：email → password → 按钮，合理
+  - Enter 键可触发提交并显示 2 个中文错误提示
+  - 点击登录后按钮文案即时切换为「登录中...」（54ms 内），有 loading 状态
+  - 移动端 375px：登录表单完整显示，无元素溢出
+  - 三个视口（375/768/1280px）布局均正常，无错乱
+  - 页面字体统一，仅 1 种字体（__Inter_f367f3）
+  - 错误提示使用红色（text-red-600），颜色语义正确
+  - tsc --noEmit 零错误，无 any 类型使用，API Route 使用 zod 校验，无硬编码敏感信息
+  - .env.local 已在 .gitignore 中，NEXTAUTH_SECRET 安全存储
+发现的轻微问题（不影响通过，下次 Sprint 可关注）：
+  - 错误提示文案「邮箱或密码错误，请重试」比 sprint_contract 中「邮箱或密码错误」多「，请重试」后缀，验收标准满足但略有出入（属轻微）
+  - lib/auth.ts 的 credentialsSchema 密码最小长度为 6，与注册页要求 8 位略有不一致（不影响功能）
+已更新：feature_list.json 中 id "002" passes 改为 true；id "001" passes 保持 true（未修改）
+下一步建议：Builder 继续实现下一优先级功能（feature_id: 003，错误密码登录失败提示 — 注意该功能已在 002 中实现，可直接由 QA 验收）
+当前可运行状态：✅ 正常
+---
 [2026-05-22 15:00]
 角色：Builder
 完成功能：用户可以用已注册的邮箱和密码登录（feature_id: 002）

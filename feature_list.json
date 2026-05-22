@@ -29,7 +29,7 @@
       "页面在 3 秒内跳转到 /dashboard",
       "页面右上角显示用户邮箱或头像图标"
     ],
-    "passes": false
+    "passes": true
   },
   {
     "id": "003",
