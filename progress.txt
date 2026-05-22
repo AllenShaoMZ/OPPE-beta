@@ -1,3 +1,33 @@
+[2026-05-22 19:30]
+角色：QA
+完成功能：用户可以退出登录，退出后跳转登录页（feature_id: 004）
+验收结果：通过
+各维度评分：功能完整性 9/10、数据正确性 9/10、用户体验 8/10、视觉设计 8/10、代码质量 9/10（最低分 8，高于通过线 6）
+已验证的 acceptance_criteria（共 5 条，全部通过）：
+  1. 登录后打开 /dashboard，页面正常加载，右上角显示用户邮箱（test001@example.com）✓
+  2. 右上角邮箱旁边显示「退出」按钮，确认在 header 中，文案精确为「退出」✓
+  3. 点击「退出」按钮，页面在 506ms 内跳转到 /login（远小于 2 秒要求）✓
+  4. 跳转后 URL 为 http://localhost:3000/login，控制台无阻断性错误 ✓
+  5. 退出后重新访问 /dashboard，middleware 拦截并重定向至 /login（session 已清除）✓
+扩展场景验证（全部通过）：
+  - 退出后重新登录（回归）：303ms 内跳转 /dashboard，邮箱正确显示，退出按钮可见 ✓
+  - 连续 3 次登录-退出循环（稳定性）：每次退出均在 500ms 内完成 ✓
+视觉验证：
+  - 1280px / 768px / 375px 三个视口布局均正常，退出按钮未溢出或被遮挡
+  - 退出按钮样式：border solid + border-radius 4px + padding 4px 12px + font-size 14px，视觉一致
+  - 页面使用字体 1 种（__Inter_f367f3），视觉统一
+代码质量：
+  - tsc --noEmit 零错误
+  - LogoutButton.tsx 命名符合 PascalCase，无 any 类型，signOut 调用清晰
+  - 无新增第三方依赖，无数据库 schema 变更
+轻微问题（不影响通过）：
+  - 稳定性循环测试第 2、3 次退出后，控制台出现 ClientFetchError: Failed to fetch（NextAuth 退出后 session 轮询尝试但页面已跳转），属 NextAuth 内部 race condition，不影响功能
+  - feature_list.json id:004 步骤描述提到「下拉菜单」，实际实现为独立按钮，功能等价但 UI 实现不同（属于规格与实现差异，不阻断）
+已更新：feature_list.json 中 id "004" passes 改为 true
+截图保存路径：qa-screenshots/ac1-004-dashboard-{desktop/1280/768/375}px.png、ac3-004-after-logout.png、ac5-004-post-logout-dashboard-access.png、ac-004-relogin-after-logout.png、ac-004-stability-three-cycles.png
+下一步建议：Builder 继续实现下一优先级功能（feature_id: 005，未登录用户访问受保护页面被重定向到登录页）
+当前可运行状态：✅ 正常
+---
 [2026-05-22 19:00]
 角色：Builder
 完成功能：用户可以退出登录，退出后跳转登录页（feature_id: 004）

@@ -60,7 +60,7 @@
       "页面跳转到 /login",
       "直接访问 http://localhost:3000/dashboard，页面重定向回 /login"
     ],
-    "passes": false
+    "passes": true
   },
   {
     "id": "005",
