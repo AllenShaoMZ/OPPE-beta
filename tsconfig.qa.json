@@ -15,6 +15,6 @@
       "@/*": ["./*"]
     }
   },
-  "include": ["qa-test-001.ts"],
+  "include": ["qa-test-001.ts", "qa-test-002.ts", "qa-test-003.ts"],
   "exclude": ["node_modules"]
 }

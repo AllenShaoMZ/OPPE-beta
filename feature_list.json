@@ -45,7 +45,7 @@
       "页面不跳转，显示红色错误提示文字「邮箱或密码错误」",
       "URL 仍为 /login"
     ],
-    "passes": false
+    "passes": true
   },
   {
     "id": "004",

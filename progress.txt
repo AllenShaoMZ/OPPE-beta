@@ -1,3 +1,43 @@
+[2026-05-22 18:00]
+角色：QA
+完成功能：用户输入错误密码时登录失败并看到错误提示（feature_id: 003）
+验收结果：通过
+各维度评分：功能完整性 9/10、数据正确性 8/10、用户体验 8/10、视觉设计 9/10、代码质量 9/10（最低分 8，高于通过线 6）
+已验证的 acceptance_criteria（共 6 条，全部通过）：
+  1. /login 页面正常加载，表单三要素可见，控制台零错误 ✓
+  2. 邮箱输入框填写 test001@example.com，实际值完全匹配 ✓
+  3. 密码输入框填写 WrongPassword，已正确填写 ✓
+  4. 点击「登录」按钮，按钮响应正常 ✓
+  5. 页面不跳转，URL 仍为 /login（URL=http://localhost:3000/login）✓
+  6. 页面显示红色错误提示「邮箱或密码错误」（不含「，请重试」），耗时 270ms ✓
+扩展场景验证（全部通过）：
+  - 正确密码登录（回归）：409ms 内跳转 /dashboard，header 右上角显示 test001@example.com ✓
+  - 未注册邮箱登录：同样显示「邮箱或密码错误」，页面不跳转 ✓
+  - 连续 3 次错误密码：每次均显示「邮箱或密码错误」，页面不崩溃 ✓
+MINOR-001 验证：错误文案精确为「邮箱或密码错误」，不含「，请重试」后缀，与 feature_list.json id:003 steps 完全一致 ✓
+MINOR-002 验证：lib/auth.ts credentialsSchema password min(8)，与注册页保持一致（通过 tsc --noEmit 确认无类型错误）✓
+视觉验证：
+  - 错误提示颜色 rgb(220, 38, 38)（红色，语义正确），背景 bg-red-50 浅红衬底
+  - 三个视口（375/768/1280px）布局均正常，无元素溢出
+  - 页面使用字体 1 种（__Inter_f367f3），视觉统一
+代码质量：tsc --noEmit 零错误，lib/auth.ts 无 any，使用 bcryptjs + zod 校验，无硬编码敏感信息
+已更新：feature_list.json 中 id "003" passes 改为 true；id "001"、"002" 保持 true（未修改）；id "004" 保持 false
+截图保存路径：qa-screenshots/ac4-003-wrong-password-error.png、ac-003-error-state-{375/768/1280}px.png 等
+下一步建议：Builder 继续实现下一优先级功能（feature_id: 004，用户退出登录）
+当前可运行状态：✅ 正常
+---
+[2026-05-22 17:00]
+角色：Builder
+完成功能：用户输入错误密码时登录失败并看到错误提示（feature_id: 003）
+技术细节：
+  - 确认 feature 003 核心逻辑已在 feature 002 中完整实现（signIn redirect:false、result.error 判断、red serverError 提示框，代码路径：app/(auth)/login/page.tsx handleSubmit）
+  - MINOR-001 修复：app/(auth)/login/page.tsx 第 58 行，serverError 文案从「邮箱或密码错误，请重试」改为「邮箱或密码错误」，与 feature_list.json id:003 steps 完全一致
+  - MINOR-002 修复：lib/auth.ts credentialsSchema password 最小长度从 min(6) 改为 min(8)，与注册页（register/page.tsx validatePassword）保持一致
+  - sprint_contract.json 更新为 feature_id: 003，含 fixes_in_sprint 字段记录两项修复，builder_self_assessment 已填写
+遇到问题：无明显问题，feature 003 逻辑已存在，本次 Sprint 仅属于文案精准对齐和技术细节修复
+下一步建议：QA Agent 验收 feature_id: 003（sprint_contract.json 中共 6 条验收标准），重点核查错误文案是否为「邮箱或密码错误」而不含「，请重试」
+当前可运行状态：✅ 正常（tsc --noEmit 零错误，git push origin main 已完成）
+---
 [2026-05-22 16:00]
 角色：QA
 完成功能：用户可以用已注册的邮箱和密码登录（feature_id: 002）
