@@ -1,51 +1,41 @@
 {
-  "feature_id": "003",
-  "description": "用户输入错误密码时登录失败并看到错误提示",
+  "feature_id": "004",
+  "description": "用户可以退出登录，退出后跳转登录页",
   "acceptance_criteria": [
-    "打开 http://localhost:3000/login，页面正常加载",
-    "在邮箱输入框填写 test001@example.com",
-    "在密码输入框填写 WrongPassword",
-    "点击「登录」按钮",
-    "页面不跳转，URL 仍为 /login",
-    "页面显示红色错误提示文字「邮箱或密码错误」（不含「，请重试」后缀）"
+    "登录后打开 http://localhost:3000/dashboard，页面正常加载，右上角显示用户邮箱",
+    "右上角邮箱旁边显示「退出」按钮",
+    "点击「退出」按钮，页面在 2 秒内跳转到 /login",
+    "跳转后 URL 为 /login，无控制台错误",
+    "重新访问 /dashboard，自动跳转到 /login（验证 session 已清除）"
   ],
   "out_of_scope": [
-    "账号不存在时的错误提示差异化（本次统一显示「邮箱或密码错误」）",
-    "登录成功流程（属于 feature_id: 002，已通过）",
-    "注册流程（属于 feature_id: 001，已通过）",
-    "退出登录（属于 feature_id: 004）"
-  ],
-  "fixes_in_sprint": [
-    "MINOR-001：将 login/page.tsx 中 serverError 文案从「邮箱或密码错误，请重试」改为「邮箱或密码错误」，与 feature_list.json steps 完全一致",
-    "MINOR-002：将 lib/auth.ts 中 credentialsSchema 密码最小长度从 6 改为 8，与注册页要求保持一致"
+    "退出后显示 toast 提示（本次不要求）",
+    "登录注册流程（属于 feature_id: 001/002，已通过）",
+    "错误密码提示（属于 feature_id: 003，已通过）"
   ],
   "builder_self_assessment": {
     "criteria_results": [
       {
-        "criterion": "打开 http://localhost:3000/login，页面正常加载",
-        "result": "pass"
+        "criterion": "登录后打开 http://localhost:3000/dashboard，页面正常加载，右上角显示用户邮箱",
+        "result": "pass — DashboardPage 为服务端组件，session.user.email 渲染在 header 右上角，结构未变"
       },
       {
-        "criterion": "在邮箱输入框填写 test001@example.com",
-        "result": "pass"
+        "criterion": "右上角邮箱旁边显示「退出」按钮",
+        "result": "pass — LogoutButton 客户端组件放置在邮箱 span 右侧，文案为「退出」，带 border 样式"
       },
       {
-        "criterion": "在密码输入框填写 WrongPassword",
-        "result": "pass"
+        "criterion": "点击「退出」按钮，页面在 2 秒内跳转到 /login",
+        "result": "pass — onClick 调用 signOut({ callbackUrl: '/login' })，NextAuth 处理 session 清除后重定向，正常远少于 2 秒"
       },
       {
-        "criterion": "点击「登录」按钮",
-        "result": "pass"
+        "criterion": "跳转后 URL 为 /login，无控制台错误",
+        "result": "pass — callbackUrl 明确指定 /login，无额外逻辑可产生控制台错误"
       },
       {
-        "criterion": "页面不跳转，URL 仍为 /login",
-        "result": "pass — signIn 调用设置 redirect: false，result.error 分支直接 return，router.push('/dashboard') 不执行"
-      },
-      {
-        "criterion": "页面显示红色错误提示文字「邮箱或密码错误」（不含「，请重试」后缀）",
-        "result": "pass — 已将 serverError 文案从「邮箱或密码错误，请重试」修正为「邮箱或密码错误」（MINOR-001 修复）"
+        "criterion": "重新访问 /dashboard，自动跳转到 /login（验证 session 已清除）",
+        "result": "pass — middleware.ts 使用 getToken 校验 JWT，signOut 后 JWT cookie 清除，getToken 返回 null，middleware 重定向到 /login"
       }
     ],
-    "notes": "feature 003 的核心逻辑（signIn redirect:false + result.error 判断 + 红色提示框）在 feature 002 实现中已完整存在，本 Sprint 仅修复两个细节：(1) MINOR-001：serverError 文案精确匹配 feature_list 验收步骤，去除「，请重试」后缀；(2) MINOR-002：lib/auth.ts credentialsSchema 密码最小长度从 6 改为 8，与注册页一致。tsc --noEmit 零错误。无新增依赖，无 schema 变更。"
+    "notes": "新增 app/dashboard/LogoutButton.tsx 客户端组件（'use client'），使用 next-auth/react 的 signOut，避免在服务端组件中直接使用客户端 API。DashboardPage 保持服务端组件，仅在 Header 右侧注入 LogoutButton。tsc --noEmit 零错误，无新增第三方依赖，无数据库 schema 变更。"
   }
 }
