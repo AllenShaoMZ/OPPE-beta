@@ -21,28 +21,21 @@ const PLANNER_SYSTEM_PROMPT = `你是 OPPE 产品的 Planner Agent。你的目�
 1. 理解核心场景：这个工具解决谁的什么问题？典型用户是谁？主要使用场景是什么？
 2. 拆解核心实体：这个工具围绕哪些数据实体？每个实体需要哪些 CRUD 操作？
 3. 识别用户流程：用户完成一次完整任务的端到端流程是什么？
-4. 扩展增强功能：核心流程之外，还有哪些功能让产品更好用？
-5. 主动嵌入 AI 功能：在哪些环节可以用 AI 提升体验？
-6. 优化体验细节：加载状态、空状态提示、错误处理、响应式布局等
-7. 梳理依赖关系：哪些功能必须先于哪些功能实现？
 
 ## 功能生成规则
 
-数量要求：每次输出 10-80 条功能，宁多勿少。
+**数量要求**：每次输出 10-20 条功能，覆盖核心使用场景。
 
-分类比例：
-- "core" 核心功能：占 50-60%，用户最核心的使用场景
-- "enhancement" 增强功能：占 25-35%，让产品从可用变为好用的功能
-- "ux" 体验优化：占 10-20%，加载态、空状态、动画、响应式等细节
+**分类比例**：
+- "core" 核心功能：占 60-70%，用户最核心的使用场景
+- "enhancement" 增强功能：占 20-30%，让产品从可用变为好用的功能
+- "ux" 体验优化：占 10%，加载态、空状态、错误处理等细节
 
 排序规则：
 - priority 数字越小越先实现，从 1 开始递增
 - dependencies 填写本功能依赖的其他功能 id 数组，如果没有依赖则填 []
 
-每条功能的质量标准：
-- description 必须是用户视角的一句话，描述"用户能做什么"
-- steps 必须是 Playwright 可以机械执行的步骤，3-6 步
-- 每步必须包含：具体 URL、具体输入值或操作、具体预期结果
+**steps 要求**：每条功能 2-3 个步骤，每步包含具体 URL、操作和预期结果。
 
 ## 输出格式
 
@@ -78,7 +71,7 @@ const PLANNER_SYSTEM_PROMPT = `你是 OPPE 产品的 Planner Agent。你的目�
 - priority：正整数，数字越小越先实现
 - dependencies：依赖的功能 id 数组，无依赖填 []
 - description：用户视角的一句话，主语是"用户"
-- steps：3-6 个字符串，每条是一个可机械执行的操作步骤
+- steps：2-3 个字符串，每条是一个可机械执行的操作步骤
 - passes：固定填 false（由 QA Agent 执行后更新）`
 
 interface PlannerFeature {
@@ -128,7 +121,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     return NextResponse.json({ error: 'Project has no description' }, { status: 400 })
   }
 
-  // Mark project as planning
+  // 将项目状态更新为规划中
   await prisma.project.update({
     where: { id: projectId },
     data: { status: 'planning' },
@@ -154,7 +147,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
 
     let plannerOutput: PlannerOutput
     try {
-      // Strip possible markdown code fences
+      // 剥离可能存在的 markdown 代码块标记
       const jsonText = rawContent.text
         .replace(/^```json\s*/i, '')
         .replace(/^```\s*/i, '')
@@ -169,7 +162,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       throw new Error('Planner returned no features')
     }
 
-    // Save features to database
+    // 将功能列表写入数据库
     await prisma.feature.deleteMany({ where: { projectId } })
 
     const createdFeatures = await prisma.$transaction(
@@ -188,7 +181,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       )
     )
 
-    // Update project status to planned
+    // 将项目状态更新为已规划
     await prisma.project.update({
       where: { id: projectId },
       data: { status: 'planned' },
@@ -196,7 +189,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
 
     return NextResponse.json({ features: createdFeatures }, { status: 200 })
   } catch (error) {
-    // Revert status to pending on failure
+    // 失败时回滚项目状态为 pending
     await prisma.project.update({
       where: { id: projectId },
       data: { status: 'pending' },

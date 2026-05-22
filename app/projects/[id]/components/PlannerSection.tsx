@@ -49,19 +49,18 @@ export default function PlannerSection({ projectId, status, features }: PlannerS
       })
 
       if (!res.ok) {
-        const data = (await res.json()) as { error?: string }
-        throw new Error(data.error ?? '规划失败，请重试')
+        throw new Error('规划失败，请稍后重试')
       }
 
       router.refresh()
     } catch (err) {
-      setError(err instanceof Error ? err.message : '规划失败，请重试')
+      setError(err instanceof Error ? err.message : '规划失败，请稍后重试')
     } finally {
       setLoading(false)
     }
   }
 
-  // Status: pending — show "开始规划" button
+  // 状态：pending — 显示「开始规划」按钮
   if (status === 'pending') {
     return (
       <div className="rounded-xl border border-dashed border-gray-300 bg-white p-8 text-center">
@@ -84,7 +83,7 @@ export default function PlannerSection({ projectId, status, features }: PlannerS
     )
   }
 
-  // Status: planning — show loading animation
+  // 状态：planning — 显示加载动画
   if (status === 'planning') {
     return (
       <div className="rounded-xl border border-gray-200 bg-white p-8 text-center">
@@ -116,7 +115,7 @@ export default function PlannerSection({ projectId, status, features }: PlannerS
     )
   }
 
-  // Status: planned — show feature list
+  // 状态：planned — 显示功能列表
   if (status === 'planned' && features.length > 0) {
     return (
       <div className="bg-white rounded-xl border border-gray-200 shadow-sm">
@@ -156,7 +155,7 @@ export default function PlannerSection({ projectId, status, features }: PlannerS
     )
   }
 
-  // Fallback: planned but no features (shouldn't normally happen)
+  // 兜底情况：planned 状态但无功能（正常情况不应出现）
   return (
     <div className="rounded-xl border border-dashed border-gray-300 bg-white p-8 text-center">
       <p className="text-sm text-gray-500">

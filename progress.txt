@@ -1,3 +1,27 @@
+[2026-05-22 23:50]
+角色：Builder
+完成功能：修复 feature_id: 007 QA 不通过的 BUG-001、BUG-002 及 MINOR-002
+技术细节：
+  - BUG-001（阻断）修复：缩短 app/api/projects/[id]/plan/route.ts 中 PLANNER_SYSTEM_PROMPT
+    - 任务步骤从 7 步削减为 3 步（移除扩展增强、AI 功能嵌入、体验细节、依赖梳理等步骤）
+    - 数量要求从「10-80 条，宁多勿少」改为「10-20 条，覆盖核心使用场景」
+    - 分类比例调整：core 50-60% → 60-70%，enhancement 25-35% → 20-30%，ux 10-20% → 10%
+    - steps 要求从「3-6 步」改为「2-3 步」，字段说明同步更新
+    - 目标：使 Anthropic API 调用时间控制在 60 秒以内，避免中转站 504 Gateway Timeout
+  - BUG-002（一般）修复：修改 app/projects/[id]/components/PlannerSection.tsx
+    - API 失败时不再读取并展示 data.error（可能含 504 原始 HTML）
+    - 固定显示中文提示「规划失败，请稍后重试」
+    - catch fallback 文案同步统一为「规划失败，请稍后重试」
+  - MINOR-002 修复：将 route.ts 及 PlannerSection.tsx 中的全部英文注释改为中文注释
+    - route.ts：「Mark project as planning」→「将项目状态更新为规划中」等 4 处
+    - PlannerSection.tsx：「Status: pending」等 4 处注释全部汉化
+  - npx tsc --noEmit 业务代码零错误（仅 tests/qa-test-007.ts 有已知 QA 测试文件 TS 错误，非业务代码，与上一轮相同）
+  - 不得修改任何 passes 字段（已确认未触碰）
+遇到问题：无
+下一步建议：QA Agent 重新验收 feature_id: 007（重点验证 API 是否在 60 秒内返回、功能列表是否正常展示、错误时是否显示「规划失败，请稍后重试」）
+当前可运行状态：✅ 正常（tsc --noEmit 业务代码零错误，git push origin main 已完成）
+---
+
 [2026-05-22 23:30]
 角色：QA
 完成功能：Planner Agent 根据用户描述生成功能列表并展示给用户（feature_id: 007）
