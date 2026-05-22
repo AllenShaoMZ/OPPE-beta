@@ -1,4 +1,17 @@
-[2026-05-22 18:00]
+[2026-05-22 19:00]
+角色：Builder
+完成功能：用户可以退出登录，退出后跳转登录页（feature_id: 004）
+技术细节：
+  - 新建 app/dashboard/LogoutButton.tsx：客户端组件（'use client'），使用 next-auth/react 的 signOut({ callbackUrl: '/login' })，在邮箱 span 右侧渲染「退出」按钮
+  - 修改 app/dashboard/page.tsx：import LogoutButton，将 header 右侧从单独的 email span 改为 flex div，包含 email span + LogoutButton
+  - DashboardPage 保持为服务端组件，LogoutButton 单独提取为客户端组件以使用 next-auth/react API
+  - 更新 sprint_contract.json 为 feature_id: 004，含 5 条验收标准，builder_self_assessment 已填写
+  - 无新增第三方依赖，无数据库 schema 变更
+遇到问题：无
+下一步建议：QA Agent 验收 feature_id: 004（sprint_contract.json 中共 5 条验收标准），重点核查退出后 session 是否清除、/dashboard 是否重定向到 /login
+当前可运行状态：✅ 正常（tsc --noEmit 零错误，git push origin main 已完成）
+---
+
 角色：QA
 完成功能：用户输入错误密码时登录失败并看到错误提示（feature_id: 003）
 验收结果：通过
