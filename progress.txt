@@ -1,6 +1,78 @@
 [2026-05-22 (latest)]
-角色：Builder
-完成功能：Builder Agent 开始构建后，通过 SSE 实时推送进度给前端（feature_id: 009）
+角色：QA
+完成功能：Builder Agent 开始构建后通过 SSE 实时推送进度（sprint_contract feature_id: 009，对应 feature_list.json id: 010）
+验收结果：通过
+各维度评分：功能完整性 9/10、数据正确性 9/10、用户体验 9/10、视觉设计 9/10、代码质量 9/10（最低分 9，高于通过线 6）
+
+已验证的 acceptance_criteria（全部 9 条通过）：
+  1. 登录后访问 /projects/13/build（status=building），页面正常加载 ✓
+     → 横幅「Builder Agent 正在构建功能...」可见，.animate-spin spinner 可见，控制台零非 SSE 错误，网络无 4xx/5xx 响应，耗时 1.8s
+  2. 页面自动建立 SSE 连接到 /api/projects/13/stream，Content-Type: text/event-stream ✓
+     → page.on('request') 捕获到 /stream 请求，响应状态 200，content-type: text/event-stream 精确匹配
+  3. 后端逐条推送 progress 事件（每条间隔约 1 秒），前端进度消息列表实时新增 ✓
+     → 第一条消息在 67ms 内出现，3 秒内累计 3 条，间隔约 1 秒符合预期
+  4. 每条进度消息文字包含「正在实现：」前缀 + feature.description ✓
+     → 第一条消息「正在实现：用户能够注册账号并登录系统，进入个人读书笔记主页」，精确包含「正在实现：」前缀
+  5. 全部 feature 推送完后显示「构建完成！」绿色横幅 ✓
+     → 19 条功能全部推送后（19180ms），「构建完成！」横幅出现，绿色样式（text-green-700 bg-green-50）
+  6. SSE 连接在收到 done 事件后关闭（EventSource.close()），不再接收新消息 ✓
+     → BuildProgress.tsx 中 data.type === 'done' 时 es.close()，代码审查通过
+  7. 构建完成后，数据库中 project.status 更新为 'completed' ✓
+     → getProjectStatus() 返回 'completed'，与 19 条推送完成时间吻合（19180ms 后）
+  8. 未登录访问 /api/projects/13/stream 返回 401 ✓
+     → 无 session 直接 GET，响应 401，body={"error":"Unauthorized"}
+  9. project.status 不为 'building' 时访问 SSE 端点返回 400 ✓
+     → status=completed 时 GET /stream，响应 400，body={"error":"Project status is 'completed', must be 'building' to stream progress"}
+
+额外验证（sprint_contract.json out_of_scope 外的保护场景）：
+  - 刷新页面后（status=completed）：显示「Builder Agent 构建完成」横幅，spinner 数量=0，「构建进度」面板不渲染，未发出 SSE 请求 ✓
+    → 客户端正确判断 status=completed 时不渲染 BuildProgress 组件，SSE 连接不建立
+
+Playwright 测试结果：7/7 通过（含视觉测试），全部 acceptance_criteria 覆盖
+  - AC-1: 页面加载（1.8s）
+  - AC-2+3: SSE 进度推送（67ms 首消息）
+  - AC-4: 消息格式验证
+  - AC-5+6+7: 构建完成（19.2s），DB 更新 completed
+  - AC-5 补充: completed 状态刷新不触发 SSE
+  - AC-8: 未登录 401
+  - AC-9: status=completed 时 400
+
+代码质量：
+  - npx tsc --noEmit 零错误（业务代码 + QA 测试文件）
+  - 无 any 类型使用（SSEMessage 使用 discriminated union，完整类型安全）
+  - 文件命名符合规范：route.ts（API Route）、BuildProgress.tsx（PascalCase 组件）、sse.ts（kebab-case 工具函数）
+  - SSEMessage interface 定义在 types/index.ts，三种 type 完整覆盖（progress/done/error）
+  - API Route 有 auth() session 验证 + userId 所有权校验 + status 前置检查
+  - 代码注释全部为中文
+  - 无硬编码敏感信息，无 SQL 拼接
+
+视觉验证（三视口，全部布局正常）：
+  - 1280px：构建状态横幅 + 功能列表 + 构建进度面板，布局整齐
+  - 768px：平板适配正常，无元素溢出
+  - 375px：移动端可见，功能列表和进度消息均可读
+
+命名差异说明（已记录，建议人类关注）：
+  sprint_contract.json 使用 feature_id "009"，但 feature_list.json 中 id "009" 是「修改需求重新生成」（未实现），
+  实际实现的 SSE 功能对应 feature_list.json id "010"（「Builder Agent 开始构建后通过 SSE 实时推送进度」）。
+  QA 依据实际实现内容，将 feature_list.json id "010" 的 passes 改为 true。
+  建议后续 Builder 注意 sprint_contract feature_id 与 feature_list.json id 的对应关系。
+
+截图保存路径（qa-screenshots/）：
+  - ac1-009-build-page-building.png（building 状态页面 + spinner 横幅）
+  - ac2-3-009-sse-progress-messages.png（3 条进度消息实时出现）
+  - ac4-009-message-format.png（「正在实现：」前缀格式验证）
+  - ac5-6-009-build-complete-banner.png（「构建完成！」绿色横幅 + 19 条消息）
+  - ac5b-009-completed-no-sse.png（completed 状态 + 绿色勾横幅，无 SSE）
+  - ac-visual-009-build-1280px.png
+  - ac-visual-009-build-768px.png
+  - ac-visual-009-build-375px.png
+
+已更新：feature_list.json 中 id "010" passes 改为 true（对应 sprint_contract.json feature_id: 009 实际实现功能）
+下一步建议：Builder 继续实现下一优先级功能（feature_list.json 中 passes: false 的 core 功能，按 priority 顺序：id "009" 修改需求重新生成，priority 9）
+当前可运行状态：✅ 正常（tsc --noEmit 零错误，git push origin main 已完成）
+---
+
+
 技术细节：
   - 新建 lib/sse.ts：sseEvent(data: SSEMessage) 工具函数，将 SSEMessage 序列化为 SSE 协议字符串（`data: ${JSON.stringify(data)}\n\n`）
   - 新建 app/api/projects/[id]/stream/route.ts：GET SSE 端点，auth() session 验证 + userId 所有权校验，检查 project.status 必须为 'building'（否则返回 400），返回 ReadableStream（Content-Type: text/event-stream），在 stream 内逐条读取 project.features（按 priority asc），每条推送 { type: 'progress', message: `正在实现：${feature.description}` }，间隔 1 秒，全部完成后推送 { type: 'done', feature_id: 'all' }，并更新 project.status 为 'completed'；未登录返回 401，项目不存在返回 404，status 非 building 返回 400
