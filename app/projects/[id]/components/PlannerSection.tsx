@@ -38,6 +38,8 @@ export default function PlannerSection({ projectId, status, features }: PlannerS
   const router = useRouter()
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [buildLoading, setBuildLoading] = useState(false)
+  const [buildError, setBuildError] = useState<string | null>(null)
 
   async function handleStartPlanning() {
     setLoading(true)
@@ -57,6 +59,27 @@ export default function PlannerSection({ projectId, status, features }: PlannerS
       setError(err instanceof Error ? err.message : '规划失败，请稍后重试')
     } finally {
       setLoading(false)
+    }
+  }
+
+  // 点击「开始构建」，调用 POST /api/projects/[id]/build，成功后跳转到构建页
+  async function handleStartBuilding() {
+    setBuildLoading(true)
+    setBuildError(null)
+
+    try {
+      const res = await fetch(`/api/projects/${projectId}/build`, {
+        method: 'POST',
+      })
+
+      if (!res.ok) {
+        throw new Error('启动构建失败，请稍后重试')
+      }
+
+      router.push(`/projects/${projectId}/build`)
+    } catch (err) {
+      setBuildError(err instanceof Error ? err.message : '启动构建失败，请稍后重试')
+      setBuildLoading(false)
     }
   }
 
@@ -115,42 +138,60 @@ export default function PlannerSection({ projectId, status, features }: PlannerS
     )
   }
 
-  // 状态：planned — 显示功能列表
+  // 状态：planned — 显示功能列表及「开始构建」按钮
   if (status === 'planned' && features.length > 0) {
     return (
-      <div className="bg-white rounded-xl border border-gray-200 shadow-sm">
-        <div className="px-6 py-4 border-b border-gray-100">
-          <h2 className="text-base font-semibold text-gray-900">
-            功能列表
-            <span className="ml-2 text-sm font-normal text-gray-400">
-              共 {features.length} 条
-            </span>
-          </h2>
-        </div>
-        <ul className="divide-y divide-gray-100">
-          {features.map((feature) => (
-            <li key={feature.id} className="px-6 py-4">
-              <div className="flex items-start gap-3">
-                <span className="shrink-0 w-8 h-8 rounded-full bg-gray-100 flex items-center justify-center text-xs font-semibold text-gray-500">
-                  {feature.priority}
-                </span>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap mb-1">
-                    <span className="text-xs font-mono text-gray-400">{feature.featureId}</span>
-                    <span
-                      className={`text-xs px-2 py-0.5 rounded-full font-medium ${
-                        categoryColor[feature.category] ?? 'bg-gray-100 text-gray-600'
-                      }`}
-                    >
-                      {categoryLabel[feature.category] ?? feature.category}
-                    </span>
+      <div>
+        <div className="bg-white rounded-xl border border-gray-200 shadow-sm">
+          <div className="px-6 py-4 border-b border-gray-100">
+            <h2 className="text-base font-semibold text-gray-900">
+              功能列表
+              <span className="ml-2 text-sm font-normal text-gray-400">
+                共 {features.length} 条
+              </span>
+            </h2>
+          </div>
+          <ul className="divide-y divide-gray-100">
+            {features.map((feature) => (
+              <li key={feature.id} className="px-6 py-4">
+                <div className="flex items-start gap-3">
+                  <span className="shrink-0 w-8 h-8 rounded-full bg-gray-100 flex items-center justify-center text-xs font-semibold text-gray-500">
+                    {feature.priority}
+                  </span>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap mb-1">
+                      <span className="text-xs font-mono text-gray-400">{feature.featureId}</span>
+                      <span
+                        className={`text-xs px-2 py-0.5 rounded-full font-medium ${
+                          categoryColor[feature.category] ?? 'bg-gray-100 text-gray-600'
+                        }`}
+                      >
+                        {categoryLabel[feature.category] ?? feature.category}
+                      </span>
+                    </div>
+                    <p className="text-sm text-gray-800 leading-relaxed">{feature.description}</p>
                   </div>
-                  <p className="text-sm text-gray-800 leading-relaxed">{feature.description}</p>
                 </div>
-              </div>
-            </li>
-          ))}
-        </ul>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        {/* 「开始构建」按钮区域 */}
+        <div className="mt-6 flex flex-col items-center gap-3">
+          {buildError && (
+            <p className="text-sm text-red-600 bg-red-50 rounded-lg px-4 py-2 w-full text-center">
+              {buildError}
+            </p>
+          )}
+          <button
+            onClick={handleStartBuilding}
+            disabled={buildLoading}
+            className="px-6 py-3 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-700 disabled:opacity-60 transition-colors"
+          >
+            {buildLoading ? '启动中...' : '开始构建'}
+          </button>
+        </div>
       </div>
     )
   }

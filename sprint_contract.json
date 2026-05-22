@@ -1,56 +1,56 @@
 {
-  "feature_id": "007",
-  "description": "Planner Agent 根据用户描述生成功能列表并展示给用户",
+  "feature_id": "008",
+  "description": "用户可以确认 Planner 生成的功能列表以启动构建",
   "acceptance_criteria": [
-    "登录后访问 /projects/new，填写描述「帮我做一个管理读书笔记的工具」，点击「开始构建」，页面跳转到 /projects/[id]",
-    "/projects/[id] 页面当 project.status === 'pending' 时显示「开始规划」按钮",
-    "点击「开始规划」按钮，按钮消失，页面出现加载动画及「Planner 正在生成功能列表...」提示文字",
-    "等待最多 60 秒，Planner 返回结果后页面展示功能列表（project.status === 'planned'）",
-    "功能列表包含至少 3 条功能条目，每条显示 featureId、description、category、priority",
-    "刷新 /projects/[id] 页面后，功能列表仍然展示（已持久化到数据库）",
-    "POST /api/projects/[id]/plan 返回 200，响应体含 features 数组",
-    "如果 ANTHROPIC_API_KEY 为占位符导致 API 调用失败，页面显示错误提示而不是崩溃"
+    "登录后访问 /projects/[id]（status=planned），页面底部功能列表下方显示「开始构建」按钮（蓝色，文案精确为「开始构建」）",
+    "点击「开始构建」按钮后，按钮进入 loading 状态（文案变为「启动中...」，disabled=true），页面不立即跳转",
+    "POST /api/projects/[id]/build 返回 200，响应体含 { projectId, status: 'building' }",
+    "前端收到 200 后，页面跳转到 /projects/[id]/build",
+    "/projects/[id]/build 页面正常加载，显示「Builder Agent 正在构建功能...」文字（加载状态 UI）",
+    "/projects/[id]/build 页面显示功能列表（从数据库读取），每条功能旁边有「待构建」状态标记",
+    "未登录访问 /projects/[id]/build，被重定向到 /login（session 保护正常）",
+    "重复触发构建（project.status 已为 building 时），POST /api/projects/[id]/build 返回 400（防止重复触发）"
   ],
   "out_of_scope": [
-    "「确认功能列表」和「修改需求」按钮（属于 feature_id: 008、009）",
-    "SSE 实时推送进度（属于 feature_id: 010）",
-    "Builder Agent 实际构建代码（属于 feature_id: 008 及后续）"
+    "Builder Agent 实际执行功能构建（属于 feature_id: 009）",
+    "SSE 流式输出建设进度（属于 feature_id: 010）",
+    "构建完成后的状态更新（属于 feature_id: 009）"
   ],
   "builder_self_assessment": {
     "criteria_results": [
       {
-        "criterion": "登录后访问 /projects/new，填写描述「帮我做一个管理读书笔记的工具」，点击「开始构建」，页面跳转到 /projects/[id]",
-        "result": "pass — 此为 feature 006 已实现的流程，保持不变"
+        "criterion": "登录后访问 /projects/[id]（status=planned），页面底部功能列表下方显示「开始构建」按钮（蓝色，文案精确为「开始构建」）",
+        "result": "pass — PlannerSection.tsx 在 status === 'planned' 且 features.length > 0 时，功能列表下方渲染蓝色「开始构建」按钮"
       },
       {
-        "criterion": "/projects/[id] 页面当 project.status === 'pending' 时显示「开始规划」按钮",
-        "result": "pass — PlannerSection.tsx 当 status === 'pending' 时渲染「开始规划」按钮"
+        "criterion": "点击「开始构建」按钮后，按钮进入 loading 状态（文案变为「启动中...」，disabled=true），页面不立即跳转",
+        "result": "pass — 点击后 setBuildLoading(true)，按钮文案变为「启动中...」且 disabled=true，等待 API 响应"
       },
       {
-        "criterion": "点击「开始规划」按钮，按钮消失，页面出现加载动画及「Planner 正在生成功能列表...」提示文字",
-        "result": "pass — 按钮 onClick 触发 fetch，loading=true 时按钮文案变为「规划中...」且 disabled；status === 'planning' 时渲染 spinner + 提示文字"
+        "criterion": "POST /api/projects/[id]/build 返回 200，响应体含 { projectId, status: 'building' }",
+        "result": "pass — app/api/projects/[id]/build/route.ts 成功路径返回 { projectId, status: 'building' }，HTTP 200"
       },
       {
-        "criterion": "等待最多 60 秒，Planner 返回结果后页面展示功能列表（project.status === 'planned'）",
-        "result": "pass（依赖有效 API Key）— API route 调用 Anthropic，成功后 status 更新为 'planned'，router.refresh() 触发页面重新加载，PlannerSection 渲染功能列表"
+        "criterion": "前端收到 200 后，页面跳转到 /projects/[id]/build",
+        "result": "pass — handleStartBuilding 成功后调用 router.push(`/projects/${projectId}/build`)"
       },
       {
-        "criterion": "功能列表包含至少 3 条功能条目，每条显示 featureId、description、category、priority",
-        "result": "pass（依赖有效 API Key）— 每条 <li> 展示 featureId（font-mono）、category 标签（含中文名）、priority（圆形数字）、description"
+        "criterion": "/projects/[id]/build 页面正常加载，显示「Builder Agent 正在构建功能...」文字（加载状态 UI）",
+        "result": "pass — app/projects/[id]/build/page.tsx 服务端组件，顶部横幅显示 spinner + 「Builder Agent 正在构建功能...」"
       },
       {
-        "criterion": "刷新 /projects/[id] 页面后，功能列表仍然展示（已持久化到数据库）",
-        "result": "pass — features 写入 Prisma Feature model，page.tsx 服务端查询 project.features，刷新后仍可展示"
+        "criterion": "/projects/[id]/build 页面显示功能列表（从数据库读取），每条功能旁边有「待构建」状态标记",
+        "result": "pass — page.tsx 查询 project.features，每条功能渲染 BuildStatusBadge（passes=false → 「待构建」，passes=true → 「已完成」）"
       },
       {
-        "criterion": "POST /api/projects/[id]/plan 返回 200，响应体含 features 数组",
-        "result": "pass（依赖有效 API Key）— route.ts 成功路径返回 { features: createdFeatures }，HTTP 200"
+        "criterion": "未登录访问 /projects/[id]/build，被重定向到 /login（session 保护正常）",
+        "result": "pass — middleware.ts 的 matcher 含 /projects/:path*，未登录访问 /projects/[id]/build 会被重定向到 /login；page.tsx 也有 auth() 双重保护"
       },
       {
-        "criterion": "如果 ANTHROPIC_API_KEY 为占位符导致 API 调用失败，页面显示错误提示而不是崩溃",
-        "result": "pass — try/catch 捕获错误，project.status 回滚为 'pending'，API 返回 500 + error message；PlannerSection 前端展示红色错误提示，「开始规划」按钮保持可用"
+        "criterion": "重复触发构建（project.status 已为 building 时），POST /api/projects/[id]/build 返回 400（防止重复触发）",
+        "result": "pass — route.ts 检查 project.status !== 'planned' 时返回 400 + 错误信息"
       }
     ],
-    "notes": "新建 app/api/projects/[id]/plan/route.ts：POST 端点，读取 project.description，调用 Anthropic API（claude-sonnet-4-6），解析 JSON 输出，批量写入 Feature model，更新 project.status。新建 app/projects/[id]/components/PlannerSection.tsx：客户端组件，根据 status 渲染三种状态（pending=开始规划按钮、planning=加载动画、planned=功能列表卡片）。修改 app/projects/[id]/page.tsx：include features 查询，传入 PlannerSection。修改 prisma/schema.prisma：Feature model 新增 steps String @default('[]')。运行 npx prisma migrate dev --name add-feature-steps。tsc --noEmit 零错误，无新增第三方依赖。注意：ANTHROPIC_API_KEY 需要配置真实值才能实际调用 Planner，.env.local 中若为占位符则 API 调用失败，错误处理已覆盖此场景。"
+    "notes": "新建 app/api/projects/[id]/build/route.ts：POST 端点，session 验证 + userId 所有权校验，检查 project.status 必须为 'planned'，更新状态为 'building'，返回 { projectId, status: 'building' }。修改 app/projects/[id]/components/PlannerSection.tsx：在 status === 'planned' 的功能列表下方增加「开始构建」按钮及 buildLoading/buildError 状态处理。新建 app/projects/[id]/build/page.tsx：服务端组件，session 保护，显示 spinner + 「Builder Agent 正在构建功能...」，读取并展示功能列表（每条含 BuildStatusBadge）。middleware.ts 无需改动（/projects/:path* 已覆盖）。npx tsc --noEmit 零错误，无新增第三方依赖，无数据库 schema 变更。"
   }
 }
