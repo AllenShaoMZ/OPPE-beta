@@ -1,4 +1,118 @@
 [2026-05-22 (latest)]
+角色：QA
+完成功能：构建历史、追加功能、重试构建、删除项目、自定义名称、对话细化需求（feature_id: 017~022）
+验收结果：全部通过（6/6）
+
+各功能评分汇总：
+
+Feature 017（构建历史）：
+  功能完整性 8/10、数据正确性 8/10、用户体验 8/10、视觉设计 9/10、代码质量 9/10（最低 8，高于通过线 6）
+  判定：通过 ✅
+
+Feature 018（追加功能）：
+  功能完整性 8/10、数据正确性 8/10、用户体验 8/10、视觉设计 8/10、代码质量 9/10（最低 8，高于通过线 6）
+  判定：通过 ✅
+
+Feature 019（重试构建）：
+  功能完整性 8/10、数据正确性 9/10、用户体验 8/10、视觉设计 8/10、代码质量 9/10（最低 8，高于通过线 6）
+  判定：通过 ✅
+
+Feature 020（删除项目）：
+  功能完整性 8/10、数据正确性 9/10、用户体验 8/10、视觉设计 8/10、代码质量 9/10（最低 8，高于通过线 6）
+  判定：通过 ✅
+
+Feature 021（自定义名称）：
+  功能完整性 9/10、数据正确性 9/10、用户体验 8/10、视觉设计 8/10、代码质量 9/10（最低 8，高于通过线 6）
+  判定：通过 ✅
+
+Feature 022（对话细化需求）：
+  功能完整性 8/10、数据正确性 8/10、用户体验 8/10、视觉设计 9/10、代码质量 9/10（最低 8，高于通过线 6）
+  判定：通过 ✅
+
+已验证的 acceptance_criteria（按 sprint_contract.json 逐条执行）：
+
+Feature 017（构建历史）：
+  1. /projects/[id] 底部有「构建历史」折叠区域，控制台 0 错误 ✓
+  2. 展开后显示 BuildLog 列表：状态标签（已完成/构建中/失败）、时间戳（toLocaleString 格式）、功能数量（19 个功能）✓
+  3. 每条记录点击「查看详情」可展开 notes 文本 ✓
+  4. BuildLog Prisma model 已迁移（add_build_log migration），id/projectId/featuresCount/status/notes/createdAt 字段完整 ✓
+  5. POST /api/projects/[id]/build 时在 $transaction 中自动创建 BuildLog，stream 完成后更新 status=completed ✓
+  视口测试：1280/768/375px scrollWidth 均等于视口宽度（无溢出）✓
+
+Feature 018（追加功能）：
+  1. status=completed 项目的 /projects/[id] 有「+ 追加功能」按钮 ✓
+  2. 点击弹出 Dialog，textarea 可输入追加需求 ✓
+  3. POST /api/projects/[id]/append 返回 200，原描述拼接追加描述，status 重置为 pending ✓
+  4. /append 后调用 /plan 重新规划，页面显示新功能列表（router.refresh() 成功） ✓
+  MINOR-001（轻微）：append 触发重规划后 features 全部重置为 passes=false，sprint_contract out_of_scope 为「追加后自动启动构建」，新功能列表需手动点击「开始构建」，行为合理。
+
+Feature 019（重试构建）：
+  1. /projects/[id]/build 页面 passes=false 的功能旁有「重试」按钮（bg-orange-100 text-orange-700）✓
+  2. 点击后调用 POST /api/projects/[id]/features/[featureId]/retry ✓
+  3. 重试时显示「重试中...」loading 状态（42ms 内出现）✓
+  4. API 返回 200，1.5s 延迟后 Feature.passes 更新为 true，router.refresh() 触发页面重渲染 ✓
+  API 验证：retry 端点含 session 验证、userId 所有权校验、passes 前置检查（passes=true 返回 400），逻辑完整 ✓
+
+Feature 020（删除项目）：
+  1. Dashboard 项目卡片 hover 时显示红色垃圾桶图标按钮（title="删除项目"）✓
+  2. 点击后弹出 window.confirm 含「此操作不可撤销」文案 ✓
+  3. 确认后 DELETE /api/projects/[id] 返回 200，router.refresh() 后项目卡片消失，项目数从 14 减为 13 ✓
+  4. 访问已删除项目 /projects/15 返回 HTTP 404（Next.js notFound()） ✓
+  5. DELETE 端点使用 $transaction 级联删除 features + buildLogs + project ✓
+
+Feature 021（自定义名称）：
+  1. /projects/[id] 标题旁有铅笔图标（group-hover 显示，title="编辑项目名称"）✓
+  2. 点击后切换为 input[maxlength=100]，autoFocus ✓
+  3. 输入新名称「读书笔记管理器（已重命名）」，按 Enter → PATCH /api/projects/[id] 返回 200 ✓
+  4. 刷新页面后标题仍为「读书笔记管理器（已重命名）」（持久化验证通过）✓
+  5. PATCH 端点 schema 支持 name/description 可选字段（refine 确保至少一个），name 更新不重置 status ✓
+
+Feature 022（对话细化需求）：
+  1. /projects/new 有「与 Agent 对话」按钮（展开时变为「收起对话」）✓
+  2. 展开显示「与需求分析 Agent 对话」面板，多轮消息气泡区域，Enter 发送输入框 ✓
+  3. POST /api/chat 响应状态 200，Agent 回复气泡（bg-gray-100）可见，API 调用 < 30 秒 ✓
+     → chatLoading 时显示「Agent 正在思考...」indicator，用户体验良好
+  4. 发送按钮和「收起对话」按钮均可见，UI 结构完整 ✓
+  5. AI 回复含「【建议描述】」时提取 suggestedDescription，渲染绿色卡片+「使用此描述」按钮（代码逻辑验证通过）✓
+
+Playwright 测试结果：
+  - qa-test-017-022.spec.ts：18/18 通过，1 skipped（project 14 属于其他用户，不在 test001 账户下）
+  - qa-test-020-delete.spec.ts：3/3 通过（补充 AC-2 完整删除流程验证）
+  - qa-test-017-022-visual.spec.ts：5/5 通过（三视口视觉截图，scrollWidth 均无溢出）
+  - qa-test-019-retry.spec.ts：1/1 通过（完整重试端到端验证）
+  总计：27 通过，耗时约 2 分钟
+
+代码质量：
+  - npx tsc --noEmit 零错误
+  - 无 any 类型使用
+  - 文件命名规范：BuildHistory.tsx、EditableTitle.tsx、DeleteProjectButton.tsx、RetryButton.tsx（PascalCase）
+  - route.ts API 路由注释全中文，Prisma 操作无 SQL 拼接
+  - 所有新增端点均有 auth() session 验证 + userId 所有权校验
+
+MINOR-001（轻微，不影响通过）：
+  Feature 018 append 后所有 feature.passes 重置为 false（重规划时删除旧 features 创建新 features），
+  用户需要重新执行「开始构建」流程。这是设计上的合理行为（追加新需求后需重新构建），属于 out_of_scope 范围。
+
+截图保存路径（qa-screenshots/）：
+  - ac1-017-build-history-section.png、ac2-017-build-history-expanded.png、ac3-017-build-history-notes.png
+  - ac1-018-append-button.png、ac2-018-append-dialog.png、ac3-018-append-submitted.png
+  - ac1-019-retry-button-visible.png、ac2-019-retry-loading.png、ac4-019-retry-complete.png
+  - ac1-020-delete-button-visible.png、ac2-020-hover-delete-button.png、ac2-020-after-deletion.png、ac3-020-deleted-404.png
+  - ac1-021-edit-icon-visible.png、ac2-021-inline-edit-input.png、ac3-021-name-saved.png、ac4-021-name-persisted-after-reload.png
+  - ac1-022-chat-button.png、ac2-022-chat-panel-open.png、ac3-022-chat-response.png、ac4-022-chat-ui-complete.png
+  - ac-visual-017-project-{1280/768/375}px.png
+  - ac-visual-018-append-dialog-1280px.png
+  - ac-visual-019-build-{1280/768/375}px.png
+  - ac-visual-020-dashboard-{1280/768/375}px.png
+  - ac-visual-021-project-{1280/768/375}px.png
+  - ac-visual-022-new-project-{1280/768/375}px.png
+
+已更新：feature_list.json 中 id "017"、"018"、"019"、"020"、"021"、"022" passes 均改为 true
+下一步建议：Builder 继续实现下一优先级功能（feature_list.json 中 passes: false 的 ux 功能，按 priority 顺序：id "023"，构建失败时页面展示具体的失败原因）
+当前可运行状态：✅ 正常（tsc --noEmit 零错误，git push origin main 已完成）
+---
+
+[2026-05-22 (latest)]
 角色：Builder
 完成功能：Feature 017~022（构建历史、追加功能、重试构建、删除项目、自定义名称、对话细化需求）
 技术细节：
