@@ -1,0 +1,457 @@
+[
+  {
+    "id": "001",
+    "category": "core",
+    "priority": 1,
+    "dependencies": [],
+    "description": "用户可以用邮箱和密码注册账号",
+    "steps": [
+      "打开 http://localhost:3000/register",
+      "在邮箱输入框填写 test001@example.com",
+      "在密码输入框填写 Password123",
+      "点击「注册」按钮",
+      "页面在 3 秒内跳转到 /dashboard，顶部显示「欢迎，test001@example.com」",
+      "刷新页面，URL 仍为 /dashboard，用户保持登录状态"
+    ],
+    "passes": false
+  },
+  {
+    "id": "002",
+    "category": "core",
+    "priority": 2,
+    "dependencies": ["001"],
+    "description": "用户可以用已注册的邮箱和密码登录",
+    "steps": [
+      "打开 http://localhost:3000/login",
+      "在邮箱输入框填写 test001@example.com",
+      "在密码输入框填写 Password123",
+      "点击「登录」按钮",
+      "页面在 3 秒内跳转到 /dashboard",
+      "页面右上角显示用户邮箱或头像图标"
+    ],
+    "passes": false
+  },
+  {
+    "id": "003",
+    "category": "core",
+    "priority": 3,
+    "dependencies": ["001"],
+    "description": "用户输入错误密码时登录失败并看到错误提示",
+    "steps": [
+      "打开 http://localhost:3000/login",
+      "在邮箱输入框填写 test001@example.com",
+      "在密码输入框填写 WrongPassword",
+      "点击「登录」按钮",
+      "页面不跳转，显示红色错误提示文字「邮箱或密码错误」",
+      "URL 仍为 /login"
+    ],
+    "passes": false
+  },
+  {
+    "id": "004",
+    "category": "core",
+    "priority": 4,
+    "dependencies": ["002"],
+    "description": "用户可以退出登录",
+    "steps": [
+      "以已登录状态访问 http://localhost:3000/dashboard",
+      "点击右上角用户头像或邮箱",
+      "在下拉菜单中点击「退出登录」",
+      "页面跳转到 /login",
+      "直接访问 http://localhost:3000/dashboard，页面重定向回 /login"
+    ],
+    "passes": false
+  },
+  {
+    "id": "005",
+    "category": "core",
+    "priority": 5,
+    "dependencies": ["002"],
+    "description": "未登录用户访问受保护页面时被重定向到登录页",
+    "steps": [
+      "在未登录状态下直接访问 http://localhost:3000/dashboard",
+      "页面自动跳转到 /login",
+      "在未登录状态下直接访问 http://localhost:3000/projects/new",
+      "页面自动跳转到 /login"
+    ],
+    "passes": false
+  },
+  {
+    "id": "006",
+    "category": "core",
+    "priority": 6,
+    "dependencies": ["002"],
+    "description": "用户可以在首页创建新项目并描述工具需求",
+    "steps": [
+      "以已登录状态访问 http://localhost:3000/dashboard",
+      "点击「新建项目」或「创建工具」按钮",
+      "页面跳转到 /projects/new",
+      "在文本输入框填写「帮我追踪每天喝水量，记录时间和容量」",
+      "点击「开始构建」按钮",
+      "页面跳转到 /projects/[id] 并显示加载状态"
+    ],
+    "passes": false
+  },
+  {
+    "id": "007",
+    "category": "core",
+    "priority": 7,
+    "dependencies": ["006"],
+    "description": "Planner Agent 根据用户描述生成功能列表并展示给用户",
+    "steps": [
+      "在 /projects/new 页面输入「帮我追踪每天喝水量」并提交",
+      "页面跳转到 /projects/[id]，显示「Planner 正在分析需求…」加载提示",
+      "等待最多 30 秒，页面显示由 Planner 生成的功能列表，包含至少 3 个功能条目",
+      "每个功能条目显示功能描述文字",
+      "页面显示「确认功能列表」和「修改需求」两个按钮"
+    ],
+    "passes": false
+  },
+  {
+    "id": "008",
+    "category": "core",
+    "priority": 8,
+    "dependencies": ["007"],
+    "description": "用户可以确认 Planner 生成的功能列表以启动构建",
+    "steps": [
+      "在 /projects/[id] 页面看到 Planner 生成的功能列表",
+      "点击「确认功能列表」按钮",
+      "按钮变为不可点击状态",
+      "页面显示「Builder 正在构建…」提示",
+      "功能列表区域出现进度状态（如第一个功能显示「构建中」）"
+    ],
+    "passes": false
+  },
+  {
+    "id": "009",
+    "category": "core",
+    "priority": 9,
+    "dependencies": ["007"],
+    "description": "用户可以修改需求描述并让 Planner 重新生成功能列表",
+    "steps": [
+      "在 /projects/[id] 页面看到 Planner 生成的功能列表",
+      "点击「修改需求」按钮",
+      "页面显示需求输入框，内容为原始需求文字",
+      "清空输入框并填写「帮我追踪每天喝水量和卡路里摄入」",
+      "点击「重新生成」按钮",
+      "等待最多 30 秒，功能列表更新为新生成的内容，包含与卡路里相关的功能条目"
+    ],
+    "passes": false
+  },
+  {
+    "id": "010",
+    "category": "core",
+    "priority": 10,
+    "dependencies": ["008"],
+    "description": "Builder Agent 开始构建后通过 SSE 实时推送进度",
+    "steps": [
+      "用户确认功能列表后，在 /projects/[id] 页面观察进度区域",
+      "页面每隔不超过 5 秒自动更新一次进度内容，无需手动刷新",
+      "进度区域显示当前正在构建的功能名称，例如「正在实现：添加喝水记录」",
+      "已完成的功能条目显示绿色勾选图标",
+      "正在处理的功能条目显示加载动画"
+    ],
+    "passes": false
+  },
+  {
+    "id": "011",
+    "category": "core",
+    "priority": 11,
+    "dependencies": ["010"],
+    "description": "Builder 构建每个功能后 QA Agent 自动对该功能进行验证",
+    "steps": [
+      "在 /projects/[id] 页面等待 Builder 完成第一个功能",
+      "第一个功能完成后，进度区域显示「QA 正在验证：[功能名称]」",
+      "QA 验证通过后，该功能条目显示「已验证」绿色标签",
+      "QA 验证失败后，该功能条目显示「验证失败」红色标签",
+      "QA 验证完成后，Builder 继续构建下一个功能"
+    ],
+    "passes": false
+  },
+  {
+    "id": "012",
+    "category": "core",
+    "priority": 12,
+    "dependencies": ["011"],
+    "description": "所有功能构建并验证完成后生成可访问的工具链接",
+    "steps": [
+      "等待 /projects/[id] 页面所有功能条目完成构建和 QA 验证",
+      "页面显示「构建完成」标题",
+      "页面显示一个可点击的工具访问链接，格式为 http://localhost:3000/tools/[toolId]",
+      "点击该链接，页面打开用户定制的工具页面",
+      "工具页面包含用户在需求中描述的核心功能界面"
+    ],
+    "passes": false
+  },
+  {
+    "id": "013",
+    "category": "core",
+    "priority": 13,
+    "dependencies": ["012"],
+    "description": "用户可以复制工具的分享链接",
+    "steps": [
+      "在 /projects/[id] 页面构建完成后，找到分享链接区域",
+      "点击链接旁边的「复制」按钮",
+      "按钮文字变为「已复制」并持续 2 秒",
+      "在新标签页粘贴并访问复制的链接",
+      "页面成功打开对应的工具，内容与直接访问一致"
+    ],
+    "passes": false
+  },
+  {
+    "id": "014",
+    "category": "core",
+    "priority": 14,
+    "dependencies": ["010"],
+    "description": "构建过程中显示整体进度百分比",
+    "steps": [
+      "用户确认功能列表后，在 /projects/[id] 页面观察进度条",
+      "页面顶部或进度区域显示进度条组件",
+      "构建第一个功能时进度条不为 0%",
+      "每完成一个功能，进度条数值增加",
+      "所有功能完成后进度条显示 100%"
+    ],
+    "passes": false
+  },
+  {
+    "id": "015",
+    "category": "core",
+    "priority": 15,
+    "dependencies": ["006"],
+    "description": "用户可以在 Dashboard 查看所有已创建的项目",
+    "steps": [
+      "以已登录状态访问 http://localhost:3000/dashboard",
+      "页面显示项目列表区域",
+      "列表中每个项目卡片显示项目名称或需求描述摘要",
+      "每个项目卡片显示创建时间",
+      "每个项目卡片显示构建状态（如「构建中」「已完成」「失败」）"
+    ],
+    "passes": false
+  },
+  {
+    "id": "016",
+    "category": "core",
+    "priority": 16,
+    "dependencies": ["015"],
+    "description": "用户可以从 Dashboard 点击进入已有项目的详情页",
+    "steps": [
+      "以已登录状态访问 http://localhost:3000/dashboard",
+      "确保列表中存在至少一个项目",
+      "点击任意项目卡片",
+      "页面跳转到 /projects/[id]",
+      "页面显示该项目的需求描述和功能列表"
+    ],
+    "passes": false
+  },
+  {
+    "id": "017",
+    "category": "enhancement",
+    "priority": 17,
+    "dependencies": ["012"],
+    "description": "用户可以查看项目的完整构建历史记录",
+    "steps": [
+      "访问一个已完成构建的项目页面 /projects/[id]",
+      "点击「构建历史」或「查看日志」标签",
+      "页面显示按时间排列的构建事件列表",
+      "每条记录显示时间戳和事件描述，例如「14:32 Planner 生成功能列表」",
+      "列表包含至少 5 条历史事件"
+    ],
+    "passes": false
+  },
+  {
+    "id": "018",
+    "category": "enhancement",
+    "priority": 18,
+    "dependencies": ["012"],
+    "description": "用户可以在构建完成后追加新的功能需求",
+    "steps": [
+      "访问一个已完成构建的项目页面 /projects/[id]",
+      "点击「追加功能」按钮",
+      "在弹出的输入框中填写「增加导出 CSV 功能」",
+      "点击「确认追加」",
+      "页面显示新功能正在构建的进度，原有已完成功能保持绿色勾选状态"
+    ],
+    "passes": false
+  },
+  {
+    "id": "019",
+    "category": "enhancement",
+    "priority": 19,
+    "dependencies": ["011"],
+    "description": "用户可以对验证失败的功能单独重试构建",
+    "steps": [
+      "访问一个包含验证失败功能的项目页面 /projects/[id]",
+      "找到标记为「验证失败」的功能条目",
+      "点击该条目旁边的「重试」按钮",
+      "该功能条目状态变为「构建中」",
+      "等待最多 60 秒，功能完成重建并重新触发 QA 验证"
+    ],
+    "passes": false
+  },
+  {
+    "id": "020",
+    "category": "enhancement",
+    "priority": 20,
+    "dependencies": ["015"],
+    "description": "用户可以删除不需要的项目",
+    "steps": [
+      "以已登录状态访问 http://localhost:3000/dashboard",
+      "将鼠标悬停在某个项目卡片上，出现「删除」按钮",
+      "点击「删除」按钮，弹出确认对话框，显示「确定删除此项目？此操作不可撤销」",
+      "点击对话框中的「确认删除」按钮",
+      "项目列表中该卡片消失，页面显示「项目已删除」提示"
+    ],
+    "passes": false
+  },
+  {
+    "id": "021",
+    "category": "enhancement",
+    "priority": 21,
+    "dependencies": ["006"],
+    "description": "用户可以为项目设置自定义名称",
+    "steps": [
+      "访问 /projects/[id] 页面",
+      "点击页面顶部项目标题旁的编辑图标",
+      "标题变为可编辑的输入框",
+      "清空内容并输入「我的喝水追踪器」",
+      "按下回车键或点击输入框外部",
+      "页面顶部显示「我的喝水追踪器」，刷新页面后名称仍保持"
+    ],
+    "passes": false
+  },
+  {
+    "id": "022",
+    "category": "enhancement",
+    "priority": 22,
+    "dependencies": ["007"],
+    "description": "用户可以在对话框中与 Agent 进行多轮对话细化需求",
+    "steps": [
+      "在 /projects/new 页面输入「帮我做一个待办事项工具」并提交",
+      "Planner 生成功能列表后，页面底部显示对话输入框",
+      "在输入框填写「能不能加上优先级标签功能」并发送",
+      "Planner 回复并更新功能列表，新增优先级相关条目",
+      "点击「确认功能列表」按钮启动构建"
+    ],
+    "passes": false
+  },
+  {
+    "id": "023",
+    "category": "ux",
+    "priority": 23,
+    "dependencies": ["011"],
+    "description": "构建失败时页面展示具体的失败原因",
+    "steps": [
+      "访问一个包含构建失败功能的项目页面 /projects/[id]",
+      "找到标记为红色的失败功能条目",
+      "点击该条目展开详情",
+      "展开区域显示具体错误信息文字，长度超过 10 个字符",
+      "错误信息不是「未知错误」等模糊描述"
+    ],
+    "passes": false
+  },
+  {
+    "id": "024",
+    "category": "ux",
+    "priority": 24,
+    "dependencies": ["001", "002", "006", "010", "012"],
+    "description": "页面在移动端（375px 宽度）可正常显示和使用",
+    "steps": [
+      "在浏览器开发者工具中将视窗宽度设置为 375px",
+      "访问 http://localhost:3000/login，表单可正常显示，无元素溢出屏幕",
+      "访问 http://localhost:3000/dashboard，项目卡片纵向排列，可正常滚动",
+      "访问 /projects/new，文本输入框宽度自适应，「开始构建」按钮可点击",
+      "访问 /projects/[id]，功能列表和进度条可正常显示，无横向滚动条"
+    ],
+    "passes": false
+  },
+  {
+    "id": "025",
+    "category": "ux",
+    "priority": 25,
+    "dependencies": ["007"],
+    "description": "用户在等待 Agent 响应时看到加载动画而非空白",
+    "steps": [
+      "在 /projects/new 提交需求后，立即观察页面",
+      "页面在 Planner 响应返回前显示旋转加载图标或骨架屏",
+      "加载动画持续显示直到 Planner 返回功能列表",
+      "功能列表出现后加载动画消失",
+      "整个过程中页面不出现空白区域超过 1 秒"
+    ],
+    "passes": false
+  },
+  {
+    "id": "026",
+    "category": "ux",
+    "priority": 26,
+    "dependencies": ["001"],
+    "description": "用户注册时邮箱格式不正确会看到即时验证提示",
+    "steps": [
+      "打开 http://localhost:3000/register",
+      "在邮箱输入框填写「notanemail」",
+      "点击密码输入框（触发邮箱字段失焦验证）",
+      "邮箱输入框下方显示红色提示文字「请输入有效的邮箱地址」",
+      "清空并填写正确格式 test@example.com 后，红色提示消失"
+    ],
+    "passes": false
+  },
+  {
+    "id": "027",
+    "category": "ux",
+    "priority": 27,
+    "dependencies": ["001"],
+    "description": "用户注册时密码少于 8 位会看到验证提示",
+    "steps": [
+      "打开 http://localhost:3000/register",
+      "在密码输入框填写「abc123」（6 位）",
+      "点击页面其他区域触发失焦验证",
+      "密码输入框下方显示红色提示文字，包含「至少 8 位」相关描述",
+      "清空并填写「abc12345」（8 位）后，红色提示消失"
+    ],
+    "passes": false
+  },
+  {
+    "id": "028",
+    "category": "ux",
+    "priority": 28,
+    "dependencies": ["002"],
+    "description": "页面切换时有平滑过渡动画，不出现白屏闪烁",
+    "steps": [
+      "以已登录状态访问 http://localhost:3000/dashboard",
+      "点击「新建项目」按钮跳转到 /projects/new",
+      "观察页面切换过程，内容区域有淡入或滑入过渡效果",
+      "返回浏览器后退按钮回到 /dashboard",
+      "页面切换过程中不出现全白或全黑的闪烁帧"
+    ],
+    "passes": false
+  },
+  {
+    "id": "029",
+    "category": "ux",
+    "priority": 29,
+    "dependencies": ["006"],
+    "description": "用户在需求输入框中可以看到示例提示文字",
+    "steps": [
+      "以已登录状态访问 http://localhost:3000/projects/new",
+      "不点击需求输入框，观察其内容",
+      "输入框中显示灰色占位提示文字，例如「描述你想要的工具，例如：帮我追踪每天喝水量…」",
+      "点击输入框，占位文字消失",
+      "不输入任何内容点击输入框外部，占位文字重新出现"
+    ],
+    "passes": false
+  },
+  {
+    "id": "030",
+    "category": "ux",
+    "priority": 30,
+    "dependencies": ["012"],
+    "description": "构建完成后用户看到明显的成功状态视觉反馈",
+    "steps": [
+      "等待 /projects/[id] 页面所有功能完成构建",
+      "页面顶部或主要区域出现成功状态标识（绿色图标或横幅）",
+      "显示「构建完成」或类似文字",
+      "工具访问链接以突出样式展示（如大按钮或高亮卡片）",
+      "成功状态在刷新页面后仍然显示"
+    ],
+    "passes": false
+  }
+]
