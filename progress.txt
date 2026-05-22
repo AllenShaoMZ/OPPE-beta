@@ -1,5 +1,64 @@
 [2026-05-22 (latest)]
-角色：Builder
+角色：QA
+完成功能：用户可以确认 Planner 生成的功能列表以启动构建（feature_id: 008）
+验收结果：通过
+各维度评分：功能完整性 9/10、数据正确性 9/10、用户体验 8/10、视觉设计 9/10、代码质量 9/10（最低分 8，高于通过线 6）
+
+已验证的 acceptance_criteria（全部 8 条通过）：
+  1. 登录后访问 /projects/13（status=planned），功能列表底部显示蓝色「开始构建」按钮 ✓
+     → 按钮可见，background=rgb(37, 99, 235)，功能列表 19 条，控制台无错误
+  2. 点击「开始构建」后，按钮进入 loading 状态（文案「启动中...」，disabled=true） ✓
+     → 使用 page.route 延迟 API 1.5s，按钮在 200ms 内切换为「启动中...」，disabled=true 验证通过
+  3. POST /api/projects/[id]/build 返回 200，响应体含 { projectId: 13, status: 'building' } ✓
+     → 直接调用 API，status=200，body={"projectId":13,"status":"building"} 精确匹配
+  4. 前端收到 200 后，页面跳转到 /projects/13/build，耗时 133ms ✓
+     → URL 精确为 http://localhost:3000/projects/13/build
+  5. /projects/13/build 页面正常加载，显示 spinner + 「Builder Agent 正在构建功能...」横幅 ✓
+     → getByText 定位成功，.animate-spin 元素可见，控制台无阻断性错误
+  6. /build 页面显示功能列表 19 条，每条功能旁有「待构建」状态标记 ✓
+     → pendingBadges 数量=19，listItems 数量=19，精确匹配（1:1）
+  7. 刷新 /projects/13/build 页面不崩溃，「Builder Agent 正在构建功能...」仍可见，19 条「待构建」标记保留 ✓
+     → page.reload() 后内容完整保留，控制台无崩溃错误
+  8. 未登录访问 /projects/13/build，被重定向到 /login（耗时 419ms） ✓
+     → 无 session 直接访问，URL 跳转至 /login 确认
+
+额外验证（sprint_contract.json 第 8 条）：
+  - 重复触发构建（project 已为 building 状态），POST /api/projects/13/build 返回 400 ✓
+    → body={"error":"Project status is 'building', must be 'planned' to start building"}
+
+Playwright 测试结果：10/10 通过，耗时约 30.1 秒（--workers=1 串行执行）
+
+代码质量：
+  - npx tsc --noEmit 零错误
+  - 无 any 类型使用
+  - 无硬编码敏感信息
+  - interface RouteParams / BuildPageProps / BuildStatusBadge / PlannerSectionProps 均有正确 interface 定义
+  - 所有注释为中文，命名符合 PascalCase/camelCase 规范
+  - API Route 有 session 验证 + userId 所有权校验 + 状态前置检查
+  - 所有数据库操作通过 Prisma Client，无 SQL 拼接
+
+视觉验证（三视口截图，全部布局正常）：
+  - 1280px：planned 项目页功能列表 + 底部「开始构建」按钮，/build 页 spinner 横幅 + 功能列表
+  - 768px：布局整齐，无元素溢出
+  - 375px：移动端「开始构建」按钮底部全宽可见，/build 页「待构建」标记清晰可读
+
+截图保存路径（qa-screenshots/）：
+  - ac1-008-planned-project-page.png
+  - ac2-008-loading-state.png（「启动中...」按钮状态）
+  - ac4-008-after-redirect-to-build.png
+  - ac5-008-build-page.png（Builder Agent 正在构建功能... + spinner）
+  - ac6-008-build-feature-list.png（19 条功能 + 「待构建」标记）
+  - ac7-008-after-reload.png（刷新后内容保留）
+  - ac8-008-unauth-redirect.png（未登录重定向）
+  - ac-visual-008-planned-{1280/768/375}px.png
+  - ac-visual-008-build-{1280/768/375}px.png
+
+已更新：feature_list.json 中 id "008" passes 改为 true
+下一步建议：Builder 继续实现下一优先级功能（feature_id: 009，Builder Agent 开始构建后通过 SSE 实时推送进度）
+当前可运行状态：✅ 正常
+---
+
+
 完成功能：用户可以确认 Planner 生成的功能列表以启动构建（feature_id: 008）
 技术细节：
   - 新建 app/api/projects/[id]/build/route.ts：POST 端点，auth() session 验证 + userId 所有权校验，检查 project.status 必须为 'planned'（否则返回 400），更新 project.status 为 'building'，返回 { projectId, status: 'building' }，HTTP 200
