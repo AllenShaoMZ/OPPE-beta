@@ -55,7 +55,7 @@ export default function LoginPage() {
     })
 
     if (result?.error) {
-      setServerError('邮箱或密码错误，请重试')
+      setServerError('邮箱或密码错误')
       setLoading(false)
       return
     }

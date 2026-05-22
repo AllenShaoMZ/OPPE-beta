@@ -7,7 +7,7 @@ import { prisma } from './prisma'
 // 登录表单校验 schema
 const credentialsSchema = z.object({
   email: z.string().email(),
-  password: z.string().min(6),
+  password: z.string().min(8),
 })
 
 export const { handlers, auth, signIn, signOut } = NextAuth({

@@ -1,63 +1,51 @@
 {
-  "feature_id": "002",
-  "description": "用户可以用已注册的邮箱和密码登录",
+  "feature_id": "003",
+  "description": "用户输入错误密码时登录失败并看到错误提示",
   "acceptance_criteria": [
-    "打开 http://localhost:3000/login，页面正常加载，显示登录表单（邮箱输入框、密码输入框、「登录」按钮）",
-    "在邮箱输入框填写 test001@example.com，在密码输入框填写 Password123，点击「登录」按钮",
-    "点击「登录」后，页面在 3 秒内跳转到 /dashboard",
-    "/dashboard 页面右上角显示用户邮箱 test001@example.com（在 header 的右侧位置）",
-    "在 /dashboard 刷新页面，URL 仍为 /dashboard，用户保持登录状态",
-    "打开 http://localhost:3000/login，填写 test001@example.com 和错误密码 WrongPass，点击「登录」，页面不跳转，显示红色提示「邮箱或密码错误」",
-    "在登录页表单为空时点击「登录」，邮箱输入框下方显示中文错误「请输入邮箱」，密码输入框下方显示「请输入密码」（不弹出浏览器原生 tooltip）",
-    "在登录页邮箱输入框填写非法格式「notanemail」后点击密码框（触发失焦），邮箱下方出现中文提示「请输入有效的邮箱地址」",
-    "已登录状态访问 http://localhost:3000/login，自动跳转到 /dashboard"
+    "打开 http://localhost:3000/login，页面正常加载",
+    "在邮箱输入框填写 test001@example.com",
+    "在密码输入框填写 WrongPassword",
+    "点击「登录」按钮",
+    "页面不跳转，URL 仍为 /login",
+    "页面显示红色错误提示文字「邮箱或密码错误」（不含「，请重试」后缀）"
   ],
   "out_of_scope": [
-    "退出登录功能（属于 feature_id: 004）",
-    "忘记密码 / 重置密码",
-    "OAuth 第三方登录",
-    "右上角邮箱的点击下拉菜单（属于 feature_id: 004）",
-    "注册表单的密码强度校验（属于 feature_id: 026/027）"
+    "账号不存在时的错误提示差异化（本次统一显示「邮箱或密码错误」）",
+    "登录成功流程（属于 feature_id: 002，已通过）",
+    "注册流程（属于 feature_id: 001，已通过）",
+    "退出登录（属于 feature_id: 004）"
+  ],
+  "fixes_in_sprint": [
+    "MINOR-001：将 login/page.tsx 中 serverError 文案从「邮箱或密码错误，请重试」改为「邮箱或密码错误」，与 feature_list.json steps 完全一致",
+    "MINOR-002：将 lib/auth.ts 中 credentialsSchema 密码最小长度从 6 改为 8，与注册页要求保持一致"
   ],
   "builder_self_assessment": {
     "criteria_results": [
       {
-        "criterion": "打开 http://localhost:3000/login，页面正常加载，显示登录表单（邮箱输入框、密码输入框、「登录」按钮）",
+        "criterion": "打开 http://localhost:3000/login，页面正常加载",
         "result": "pass"
       },
       {
-        "criterion": "在邮箱输入框填写 test001@example.com，在密码输入框填写 Password123，点击「登录」按钮",
+        "criterion": "在邮箱输入框填写 test001@example.com",
         "result": "pass"
       },
       {
-        "criterion": "点击「登录」后，页面在 3 秒内跳转到 /dashboard",
+        "criterion": "在密码输入框填写 WrongPassword",
         "result": "pass"
       },
       {
-        "criterion": "/dashboard 页面右上角显示用户邮箱 test001@example.com（在 header 的右侧位置）",
+        "criterion": "点击「登录」按钮",
         "result": "pass"
       },
       {
-        "criterion": "在 /dashboard 刷新页面，URL 仍为 /dashboard，用户保持登录状态",
-        "result": "pass"
+        "criterion": "页面不跳转，URL 仍为 /login",
+        "result": "pass — signIn 调用设置 redirect: false，result.error 分支直接 return，router.push('/dashboard') 不执行"
       },
       {
-        "criterion": "打开 http://localhost:3000/login，填写 test001@example.com 和错误密码 WrongPass，点击「登录」，页面不跳转，显示红色提示「邮箱或密码错误」",
-        "result": "pass"
-      },
-      {
-        "criterion": "在登录页表单为空时点击「登录」，邮箱输入框下方显示中文错误「请输入邮箱」，密码输入框下方显示「请输入密码」（不弹出浏览器原生 tooltip）",
-        "result": "pass"
-      },
-      {
-        "criterion": "在登录页邮箱输入框填写非法格式「notanemail」后点击密码框（触发失焦），邮箱下方出现中文提示「请输入有效的邮箱地址」",
-        "result": "pass"
-      },
-      {
-        "criterion": "已登录状态访问 http://localhost:3000/login，自动跳转到 /dashboard",
-        "result": "pass"
+        "criterion": "页面显示红色错误提示文字「邮箱或密码错误」（不含「，请重试」后缀）",
+        "result": "pass — 已将 serverError 文案从「邮箱或密码错误，请重试」修正为「邮箱或密码错误」（MINOR-001 修复）"
       }
     ],
-    "notes": "所有验收条件均通过代码核查。tsc --noEmit 无类型错误。主要变更：(1) dashboard header 重构，OPPE 品牌名置于左侧，用户邮箱置于右侧，满足「右上角显示邮箱」要求；(2) login/page.tsx 添加 noValidate + React 客户端校验（EMAIL_REGEX + 空值检查），onBlur 触发实时提示，消除浏览器原生英文 tooltip（BUG-001/002）；(3) register/page.tsx 同样添加 noValidate + 客户端校验（含密码强度：至少8位、含大写字母、含数字），顺带修复 BUG-001/002。无新增第三方依赖。"
+    "notes": "feature 003 的核心逻辑（signIn redirect:false + result.error 判断 + 红色提示框）在 feature 002 实现中已完整存在，本 Sprint 仅修复两个细节：(1) MINOR-001：serverError 文案精确匹配 feature_list 验收步骤，去除「，请重试」后缀；(2) MINOR-002：lib/auth.ts credentialsSchema 密码最小长度从 6 改为 8，与注册页一致。tsc --noEmit 零错误。无新增依赖，无 schema 变更。"
   }
 }
