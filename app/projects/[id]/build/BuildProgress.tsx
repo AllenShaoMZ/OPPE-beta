@@ -5,13 +5,14 @@ import type { SSEMessage } from '@/types'
 
 interface BuildProgressProps {
   projectId: number
+  totalFeatures: number
 }
 
 // 每条 feature 的 QA 状态类型
 type QAStatus = 'pending' | 'qa_checking' | 'passed' | 'failed'
 
 // 实时 SSE 进度组件（含 Builder 构建进度 + QA 验证状态）
-export default function BuildProgress({ projectId }: BuildProgressProps) {
+export default function BuildProgress({ projectId, totalFeatures }: BuildProgressProps) {
   const [messages, setMessages] = useState<string[]>([])
   const [done, setDone] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -71,10 +72,36 @@ export default function BuildProgress({ projectId }: BuildProgressProps) {
     }
   }, [projectId])
 
+  // 计算已完成 QA 验证的功能数（passed 或 failed 均算验证完成）
+  const completedCount = Array.from(qaStatusMap.values()).filter(
+    (s) => s === 'passed' || s === 'failed'
+  ).length
+  const total = totalFeatures
+  const percent = total > 0 ? Math.round((completedCount / total) * 100) : 0
+  const displayPercent = done ? 100 : percent
+
   return (
     <div className="bg-white rounded-xl border border-gray-200 shadow-sm mt-6">
       <div className="px-6 py-4 border-b border-gray-100">
-        <h2 className="text-base font-semibold text-gray-900">构建进度</h2>
+        <div className="flex items-center justify-between mb-2">
+          <h2 className="text-base font-semibold text-gray-900">构建进度</h2>
+          <span className="text-sm font-medium text-gray-600">{displayPercent}%</span>
+        </div>
+        {/* 进度条 */}
+        <div className="w-full bg-gray-100 rounded-full h-2 overflow-hidden">
+          <div
+            className="h-2 rounded-full transition-all duration-500"
+            style={{
+              width: `${displayPercent}%`,
+              backgroundColor: done ? '#16a34a' : '#2563eb',
+            }}
+          />
+        </div>
+        {total > 0 && (
+          <p className="text-xs text-gray-400 mt-1">
+            {done ? total : completedCount} / {total} 个功能已验证
+          </p>
+        )}
       </div>
 
       {/* 「QA 正在验证」提示条（当有 qa_start 但 qa_result 还未到时显示） */}

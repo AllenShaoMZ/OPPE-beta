@@ -1,8 +1,25 @@
 import { auth } from '@/lib/auth'
 import { redirect } from 'next/navigation'
 import { prisma } from '@/lib/prisma'
+import Link from 'next/link'
 import LogoutButton from './LogoutButton'
 import NewProjectButton from './NewProjectButton'
+
+const statusLabel: Record<string, string> = {
+  pending: '待规划',
+  planning: '规划中',
+  planned: '已规划',
+  building: '构建中',
+  completed: '已完成',
+}
+
+const statusColor: Record<string, string> = {
+  pending: 'bg-gray-100 text-gray-500',
+  planning: 'bg-blue-100 text-blue-600',
+  planned: 'bg-indigo-100 text-indigo-600',
+  building: 'bg-yellow-100 text-yellow-700',
+  completed: 'bg-green-100 text-green-700',
+}
 
 export default async function DashboardPage() {
   const session = await auth()
@@ -45,17 +62,27 @@ export default async function DashboardPage() {
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {projects.map((project) => (
-              <div
+              <Link
                 key={project.id}
-                className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm hover:shadow-md transition-shadow"
+                href={`/projects/${project.id}`}
+                className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm hover:shadow-md transition-shadow block"
               >
-                <h2 className="text-base font-semibold text-gray-900 truncate">
-                  {project.name}
-                </h2>
-                <p className="mt-1 text-xs text-gray-400">
+                <div className="flex items-start justify-between gap-2 mb-2">
+                  <h2 className="text-base font-semibold text-gray-900 truncate flex-1">
+                    {project.name}
+                  </h2>
+                  <span
+                    className={`shrink-0 text-xs px-2 py-0.5 rounded-full font-medium ${
+                      statusColor[project.status] ?? 'bg-gray-100 text-gray-500'
+                    }`}
+                  >
+                    {statusLabel[project.status] ?? project.status}
+                  </span>
+                </div>
+                <p className="text-xs text-gray-400">
                   {new Date(project.createdAt).toLocaleDateString('zh-CN')}
                 </p>
-              </div>
+              </Link>
             ))}
           </div>
         )}

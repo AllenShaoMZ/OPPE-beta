@@ -68,6 +68,40 @@ MINOR-001（轻微，不影响通过）：
 
 [2026-05-22 (latest)]
 角色：Builder
+完成功能：Feature 012~016 批量实现（工具链接、复制链接、进度条、Dashboard 项目列表与跳转）
+技术细节：
+  - Feature 012（工具链接）：
+    · 新建 app/tools/[projectId]/page.tsx（Server Component，直接 Prisma 查询，展示项目名称/时间/已验证功能列表）
+    · 新建 app/tools/[projectId]/CopyLinkButton.tsx（'use client' 组件，供 Feature 013 使用）
+    · 更新 app/projects/[id]/build/page.tsx：project.status=completed 时渲染绿色「工具已就绪！」横幅，包含指向 /tools/[projectId] 的「访问工具」按钮
+    · 更新 middleware.ts：新增 /tools/:path* 路由保护（未登录重定向到 /login）
+  - Feature 013（复制链接）：
+    · CopyLinkButton.tsx 实现 navigator.clipboard.writeText(window.location.href)
+    · 复制成功后按钮文案变为「已复制 ✓」，2 秒后 setTimeout 恢复「复制链接」
+  - Feature 014（进度条）：
+    · BuildProgress.tsx 新增 totalFeatures prop（由 page.tsx 传入 project.features.length）
+    · 计算 completedCount = passed+failed 数，percent = round(completedCount/totalFeatures*100)
+    · done 事件触发后 displayPercent 强制 100%，进度条颜色变绿（#16a34a）
+    · 进度条区域含百分比数字、h-2 进度条（transition-all duration-500 平滑过渡）、「X/N 个功能已验证」说明文本
+  - Feature 015（Dashboard 状态）：
+    · dashboard/page.tsx 新增 statusLabel（5 种状态中文映射）和 statusColor（样式映射）
+    · 每张项目卡片右上角渲染状态 badge
+  - Feature 016（Dashboard 卡片跳转）：
+    · 项目卡片从 <div> 改为 <Link href={/projects/${project.id}}>，引入 next/link
+    · Feature 015 和 016 同一文件中一并实现
+  - sprint_contract.json 已更新为 features 数组形式，包含 011~016 六个功能的完整验收标准
+  - npx tsc --noEmit 零错误，无新增第三方依赖，无数据库 schema 变更
+遇到问题：无
+下一步建议：QA Agent 验收 feature_id: 012~016，重点核查：
+  - 012：访问已完成项目的 build 页，看到「工具已就绪！」横幅和链接；/tools/[id] 展示正确信息；未登录访问 /tools/* 重定向
+  - 013：/tools/[id] 页面「复制链接」按钮，点击后文案变化，2秒后恢复
+  - 014：/projects/[id]/build（building 状态）顶部显示进度条，每条 qa_result 后百分比更新，done 后 100%
+  - 015：/dashboard 项目卡片显示状态标签（中文文字+颜色对应）
+  - 016：点击 Dashboard 项目卡片，跳转到 /projects/[id]
+当前可运行状态：✅ 正常（tsc --noEmit 零错误）
+
+[2026-05-22]
+角色：Builder
 完成功能：Builder 构建每个功能后 QA Agent 自动对该功能进行验证（feature_id: 011）
 技术细节：
   - 修改 types/index.ts：SSEMessage discriminated union 新增两种消息类型：{ type: 'qa_start'; feature_id: string; description: string } 和 { type: 'qa_result'; feature_id: string; passes: boolean; description: string }
