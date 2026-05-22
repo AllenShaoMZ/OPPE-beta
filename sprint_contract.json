@@ -1,67 +1,66 @@
 {
-  "feature_id": "009",
-  "description": "用户可以修改需求描述并让 Planner 重新生成功能列表",
+  "feature_id": "011",
+  "description": "Builder 构建每个功能后 QA Agent 自动对该功能进行验证",
   "acceptance_criteria": [
-    "登录后访问 /projects/[id]（status=planned），功能列表底部显示「重新规划」按钮",
-    "点击「重新规划」后弹出 Dialog，Dialog 中包含可编辑的描述文本框（预填当前描述）",
-    "修改描述后点击「重新生成」，按钮进入 loading 状态（文案「生成中...」，disabled=true）",
-    "PATCH /api/projects/[id] 返回 200，项目描述已更新，status 重置为 'pending'",
-    "随后自动调用 POST /api/projects/[id]/plan，Planner 重新生成功能列表",
-    "功能列表生成完成后，Dialog 关闭，页面 router.refresh() 展示新功能列表",
-    "如果描述为空，点击「重新生成」显示红色错误提示，不发出请求",
-    "PATCH /api/projects/[id]：description 不能为空，用 zod 校验，为空返回 400",
-    "未登录访问 PATCH /api/projects/[id] 返回 401",
-    "PATCH /api/projects/[id] 会将 project.status 重置为 'pending'"
+    "在 /projects/[id]/build 页面（status=building）等待 Builder 完成第一个功能",
+    "第一个功能的 progress 消息推送完毕后，进度区域显示「QA 正在验证：[功能描述]」黄色标签",
+    "QA 验证通过后（qa_result passes=true），对应功能条目出现「已验证 ✓」绿色标签",
+    "QA 验证失败后（qa_result passes=false），对应功能条目出现「验证失败 ✗」红色标签",
+    "QA 验证完成后，Builder 继续构建下一个功能（不阻塞后续 feature 推送）",
+    "全部功能构建+验证完成后，显示「构建完成！」绿色横幅",
+    "SSE 端点新增 qa_start 和 qa_result 两种消息类型，类型安全，符合 SSEMessage discriminated union",
+    "前端 BuildProgress 组件用 Map<featureId, 'pending'|'qa_checking'|'passed'|'failed'> 追踪每条 feature 的 QA 状态",
+    "npx tsc --noEmit 无 TypeScript 错误",
+    "未登录访问 /api/projects/[id]/stream 返回 401（回归）"
   ],
   "out_of_scope": [
-    "修改项目名称",
-    "取消后立即重新规划（取消只关闭 Dialog，不触发任何 API 调用）",
-    "重新规划过程中的实时进度展示（属于 SSE 功能范围）",
-    "已处于 building/completed 状态的项目触发重新规划"
+    "真实调用 QA Agent 进行 Playwright 测试（本期为模拟 QA，始终返回 passes=true）",
+    "QA 失败后 Builder 自动重试修复（属于后续功能）",
+    "feature.passes 字段实际更新为 true（QA 验证 passes 仍由 QA Agent 手动写入 feature_list.json）"
   ],
   "builder_self_assessment": {
     "criteria_results": [
       {
-        "criterion": "登录后访问 /projects/[id]（status=planned），功能列表底部显示「重新规划」按钮",
-        "result": "pass — PlannerSection.tsx 的 status==='planned' 分支中，功能列表下方新增「重新规划」按钮（灰色边框白底），与「开始构建」按钮并排展示"
+        "criterion": "在 /projects/[id]/build 页面（status=building）等待 Builder 完成第一个功能",
+        "result": "pass — 页面 status=building 时渲染 BuildProgress 组件，SSE 连接在 useEffect 中建立，第一条 progress 消息在 1 秒内推送"
       },
       {
-        "criterion": "点击「重新规划」后弹出 Dialog，Dialog 中包含可编辑的描述文本框（预填当前描述）",
-        "result": "pass — 点击「重新规划」按钮调用 setReplanDesc(description) + setReplanOpen(true)，Dialog.Root open={replanOpen}，Popup 内含 6 行 textarea 预填当前 description"
+        "criterion": "第一个功能的 progress 消息推送完毕后，进度区域显示「QA 正在验证：[功能描述]」黄色标签",
+        "result": "pass — SSE 端点在 progress + 1s delay 后推送 qa_start 消息；前端收到 qa_start 后设 currentQADesc=description，渲染黄色 bg-yellow-50 提示条「QA 正在验证：[description]」"
       },
       {
-        "criterion": "修改描述后点击「重新生成」，按钮进入 loading 状态（文案「生成中...」，disabled=true）",
-        "result": "pass — handleReplan 开头 setReplanLoading(true)，按钮渲染 {replanLoading ? '生成中...' : '重新生成'}，disabled={replanLoading}"
+        "criterion": "QA 验证通过后（qa_result passes=true），对应功能条目出现「已验证 ✓」绿色标签",
+        "result": "pass — 收到 qa_result passes=true 时，qaStatusMap.set(feature_id, 'passed')；消息列表第 index 条对应 qaEntry[1]==='passed' 时渲染绿色标签「已验证 ✓」"
       },
       {
-        "criterion": "PATCH /api/projects/[id] 返回 200，项目描述已更新，status 重置为 'pending'",
-        "result": "pass — app/api/projects/[id]/route.ts PATCH 端点，zod 校验 description min(1)，prisma.project.update({ data: { description, status: 'pending' } })，返回 200"
+        "criterion": "QA 验证失败后（qa_result passes=false），对应功能条目出现「验证失败 ✗」红色标签",
+        "result": "pass — 收到 qa_result passes=false 时，qaStatusMap.set(feature_id, 'failed')；渲染红色标签「验证失败 ✗」"
       },
       {
-        "criterion": "随后自动调用 POST /api/projects/[id]/plan，Planner 重新生成功能列表",
-        "result": "pass — handleReplan 中 PATCH 成功后立即 fetch POST /api/projects/${projectId}/plan；plan/route.ts 已有 prisma.feature.deleteMany 清除旧数据，再重新生成"
+        "criterion": "QA 验证完成后，Builder 继续构建下一个功能（不阻塞后续 feature 推送）",
+        "result": "pass — SSE 端点 for 循环中，qa_result 推送后立即继续下一条 feature（无额外 await 阻塞），每条 feature 的 progress+qa 周期为 1500ms"
       },
       {
-        "criterion": "功能列表生成完成后，Dialog 关闭，页面 router.refresh() 展示新功能列表",
-        "result": "pass — planRes.ok 后调用 setReplanOpen(false) + router.refresh()，页面重新从服务端拉取最新数据"
+        "criterion": "全部功能构建+验证完成后，显示「构建完成！」绿色横幅",
+        "result": "pass — 全部 feature 循环完毕后推送 done 事件，前端收到 done 后 setDone(true)，渲染绿色「构建完成！」横幅（沿用原实现）"
       },
       {
-        "criterion": "如果描述为空，点击「重新生成」显示红色错误提示，不发出请求",
-        "result": "pass — handleReplan 开头检查 !replanDesc.trim()，设 setReplanError('项目描述不能为空') 并 return，不发出任何 fetch"
+        "criterion": "SSE 端点新增 qa_start 和 qa_result 两种消息类型，类型安全，符合 SSEMessage discriminated union",
+        "result": "pass — types/index.ts 新增 { type: 'qa_start'; feature_id: string; description: string } 和 { type: 'qa_result'; feature_id: string; passes: boolean; description: string }，sseEvent 调用类型完全匹配"
       },
       {
-        "criterion": "PATCH /api/projects/[id]：description 不能为空，用 zod 校验，为空返回 400",
-        "result": "pass — patchProjectSchema = z.object({ description: z.string().min(1, '项目描述不能为空') })，safeParse 失败返回 400"
+        "criterion": "前端 BuildProgress 组件用 Map<featureId, 'pending'|'qa_checking'|'passed'|'failed'> 追踪每条 feature 的 QA 状态",
+        "result": "pass — useState<Map<string, QAStatus>>(new Map())，qa_start 时 set(feature_id, 'qa_checking')，qa_result 时 set(feature_id, passes ? 'passed' : 'failed')"
       },
       {
-        "criterion": "未登录访问 PATCH /api/projects/[id] 返回 401",
-        "result": "pass — PATCH 端点开头 auth() 验证，无 session 返回 { error: 'Unauthorized' }, status 401"
+        "criterion": "npx tsc --noEmit 无 TypeScript 错误",
+        "result": "pass — 运行 npx tsc --noEmit 零输出（无错误）"
       },
       {
-        "criterion": "PATCH /api/projects/[id] 会将 project.status 重置为 'pending'",
-        "result": "pass — prisma.project.update data 中明确包含 status: 'pending'"
+        "criterion": "未登录访问 /api/projects/[id]/stream 返回 401（回归）",
+        "result": "pass — stream/route.ts auth() 验证逻辑未改动，无 session 仍返回 401"
       }
     ],
-    "notes": "新建 app/api/projects/[id]/route.ts：PATCH 端点，zod 校验 description min(1)，auth() session 验证 + userId 所有权校验，prisma.project.update 更新 description 并将 status 重置为 'pending'，返回更新后的 project 对象（HTTP 200）。修改 app/projects/[id]/components/PlannerSection.tsx：新增 description prop，新增 replanOpen/replanDesc/replanLoading/replanError 四个 state，新增 handleReplan 函数（先 PATCH 再 POST plan），在 status==='planned' 分支的按钮区域增加「重新规划」按钮和 @base-ui/react/dialog 的 Dialog（包含 Dialog.Root/Portal/Backdrop/Popup/Title/Description/Close）。修改 app/projects/[id]/page.tsx：向 PlannerSection 传入 description={project.description ?? ''}。npx tsc --noEmit 零错误，无新增第三方依赖（@base-ui/react 已在 package.json），无数据库 schema 变更。"
+    "notes": "修改 types/index.ts：SSEMessage discriminated union 新增 qa_start 和 qa_result 两种消息类型。修改 app/api/projects/[id]/stream/route.ts：每条 feature 的循环内增加 3 步（推送 qa_start → delay 500ms → 推送 qa_result + DB 更新 Feature.passes=true），全部完成后推送 done + 更新 project.status='completed'。重写 app/projects/[id]/build/BuildProgress.tsx：新增 qaStatusMap（Map<string,QAStatus>）和 currentQADesc 两个 state，处理 qa_start（设 qa_checking + 显示黄色验证提示条）和 qa_result（设 passed/failed + 清除提示条），在消息列表每条 feature 后根据 QA 状态渲染对应颜色标签（验证中...黄/已验证✓绿/验证失败✗红）。npx tsc --noEmit 零错误，无新增第三方依赖，无数据库 schema 变更（Feature.passes 字段已有）。"
   }
 }

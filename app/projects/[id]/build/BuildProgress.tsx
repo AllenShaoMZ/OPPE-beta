@@ -7,11 +7,18 @@ interface BuildProgressProps {
   projectId: number
 }
 
-// 实时 SSE 进度组件
+// 每条 feature 的 QA 状态类型
+type QAStatus = 'pending' | 'qa_checking' | 'passed' | 'failed'
+
+// 实时 SSE 进度组件（含 Builder 构建进度 + QA 验证状态）
 export default function BuildProgress({ projectId }: BuildProgressProps) {
   const [messages, setMessages] = useState<string[]>([])
   const [done, setDone] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // 每条 feature 的 QA 状态，key 为 featureId
+  const [qaStatusMap, setQAStatusMap] = useState<Map<string, QAStatus>>(new Map())
+  // 当前正在 QA 验证的功能描述
+  const [currentQADesc, setCurrentQADesc] = useState<string | null>(null)
 
   useEffect(() => {
     // 建立 SSE 连接
@@ -22,7 +29,26 @@ export default function BuildProgress({ projectId }: BuildProgressProps) {
         const data = JSON.parse(event.data as string) as SSEMessage
 
         if (data.type === 'progress') {
+          // 普通构建进度消息：追加到消息列表
           setMessages((prev) => [...prev, data.message])
+        } else if (data.type === 'qa_start') {
+          // QA 开始验证：将该 feature 标记为 qa_checking，并显示当前验证功能
+          setQAStatusMap((prev) => {
+            const next = new Map(prev)
+            next.set(data.feature_id, 'qa_checking')
+            return next
+          })
+          setCurrentQADesc(data.description)
+        } else if (data.type === 'qa_result') {
+          // QA 验证完成：根据 passes 更新状态
+          const newStatus: QAStatus = data.passes ? 'passed' : 'failed'
+          setQAStatusMap((prev) => {
+            const next = new Map(prev)
+            next.set(data.feature_id, newStatus)
+            return next
+          })
+          // 清除「正在验证」提示（等待下一条 qa_start 或结束）
+          setCurrentQADesc(null)
         } else if (data.type === 'done') {
           setDone(true)
           es.close()
@@ -51,16 +77,53 @@ export default function BuildProgress({ projectId }: BuildProgressProps) {
         <h2 className="text-base font-semibold text-gray-900">构建进度</h2>
       </div>
 
-      {/* 进度消息列表 */}
+      {/* 「QA 正在验证」提示条（当有 qa_start 但 qa_result 还未到时显示） */}
+      {currentQADesc && (
+        <div className="px-6 py-3 flex items-center gap-2 bg-yellow-50 border-b border-yellow-100">
+          <span className="shrink-0 w-4 h-4 rounded-full bg-yellow-200 flex items-center justify-center">
+            <span className="w-1.5 h-1.5 rounded-full bg-yellow-500" />
+          </span>
+          <span className="text-sm text-yellow-800 font-medium">
+            QA 正在验证：{currentQADesc}
+          </span>
+        </div>
+      )}
+
+      {/* 进度消息列表（含每条 feature 的 QA 状态标签） */}
       <ul className="divide-y divide-gray-50 max-h-96 overflow-y-auto">
-        {messages.map((msg, index) => (
-          <li key={index} className="px-6 py-3 text-sm text-gray-700 flex items-start gap-2">
-            <span className="shrink-0 mt-0.5 w-4 h-4 rounded-full bg-blue-100 flex items-center justify-center">
-              <span className="w-1.5 h-1.5 rounded-full bg-blue-500" />
-            </span>
-            {msg}
-          </li>
-        ))}
+        {messages.map((msg, index) => {
+          // 从进度消息中提取 featureId（消息格式：「正在实现：[description]」）
+          // 通过 index 匹配对应 qa 状态不可靠，改为按消息列表顺序显示 QA 标签
+          // 取当前消息对应的 QA 状态（qaStatusMap 的第 index 个 key）
+          const qaEntries = Array.from(qaStatusMap.entries())
+          const qaEntry = qaEntries[index]
+          const qaStatus: QAStatus | undefined = qaEntry ? qaEntry[1] : undefined
+
+          return (
+            <li key={index} className="px-6 py-3 text-sm text-gray-700 flex items-start gap-2">
+              <span className="shrink-0 mt-0.5 w-4 h-4 rounded-full bg-blue-100 flex items-center justify-center">
+                <span className="w-1.5 h-1.5 rounded-full bg-blue-500" />
+              </span>
+              <span className="flex-1">{msg}</span>
+              {/* QA 状态标签 */}
+              {qaStatus === 'qa_checking' && (
+                <span className="shrink-0 text-xs px-2 py-0.5 rounded-full font-medium bg-yellow-100 text-yellow-700">
+                  验证中...
+                </span>
+              )}
+              {qaStatus === 'passed' && (
+                <span className="shrink-0 text-xs px-2 py-0.5 rounded-full font-medium bg-green-100 text-green-700">
+                  已验证 ✓
+                </span>
+              )}
+              {qaStatus === 'failed' && (
+                <span className="shrink-0 text-xs px-2 py-0.5 rounded-full font-medium bg-red-100 text-red-700">
+                  验证失败 ✗
+                </span>
+              )}
+            </li>
+          )
+        })}
         {messages.length === 0 && !done && !error && (
           <li className="px-6 py-4 text-sm text-gray-400 text-center">
             等待进度推送...

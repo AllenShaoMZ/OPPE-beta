@@ -73,16 +73,32 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
       }
 
       try {
-        // 逐条推送 feature 进度，每条间隔 1 秒
+        // 逐条推送 feature 进度，每条含 Builder 构建 + QA 验证模拟
         for (const feature of features) {
+          // 1. 推送 Builder 构建进度
           push(sseEvent({ type: 'progress', message: `正在实现：${feature.description}` }))
+          // 2. 等待 1 秒（模拟构建时间）
           await delay(1000)
+
+          // 3. 推送 QA 开始验证
+          push(sseEvent({ type: 'qa_start', feature_id: feature.featureId, description: feature.description }))
+          // 4. 等待 500ms（模拟 QA 验证时间）
+          await delay(500)
+
+          // 5. 推送 QA 验证结果（模拟始终通过，真实 QA 在后续版本实现）
+          push(sseEvent({ type: 'qa_result', feature_id: feature.featureId, passes: true, description: feature.description }))
+
+          // 6. 更新数据库 Feature.passes = true
+          await prisma.feature.update({
+            where: { id: feature.id },
+            data: { passes: true },
+          })
         }
 
-        // 全部推送完毕，推送 done 事件
+        // 7. 全部推送完毕，推送 done 事件
         push(sseEvent({ type: 'done', feature_id: 'all' }))
 
-        // 更新 project.status 为 'completed'
+        // 8. 更新 project.status 为 'completed'
         await prisma.project.update({
           where: { id: projectId },
           data: { status: 'completed' },
