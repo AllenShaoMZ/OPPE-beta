@@ -2,7 +2,7 @@ import { auth } from '@/lib/auth'
 import { redirect } from 'next/navigation'
 import { prisma } from '@/lib/prisma'
 import LogoutButton from './LogoutButton'
-import NewProjectDialog from './NewProjectDialog'
+import NewProjectButton from './NewProjectButton'
 
 export default async function DashboardPage() {
   const session = await auth()
@@ -35,7 +35,7 @@ export default async function DashboardPage() {
       <main className="max-w-5xl mx-auto px-4 py-8">
         <div className="flex items-center justify-between mb-6">
           <h1 className="text-2xl font-semibold text-gray-900">我的项目</h1>
-          <NewProjectDialog />
+          <NewProjectButton />
         </div>
 
         {projects.length === 0 ? (

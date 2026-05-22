@@ -18,8 +18,8 @@ export async function middleware(req: NextRequest) {
     return NextResponse.redirect(new URL('/dashboard', req.url))
   }
 
-  // 未登录用户访问 /dashboard，跳转到 /login
-  if (!isLoggedIn && pathname.startsWith('/dashboard')) {
+  // 未登录用户访问 /dashboard 或 /projects，跳转到 /login
+  if (!isLoggedIn && (pathname.startsWith('/dashboard') || pathname.startsWith('/projects'))) {
     return NextResponse.redirect(new URL('/login', req.url))
   }
 
@@ -27,5 +27,5 @@ export async function middleware(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/register', '/login', '/dashboard/:path*'],
+  matcher: ['/register', '/login', '/dashboard/:path*', '/projects/:path*'],
 }

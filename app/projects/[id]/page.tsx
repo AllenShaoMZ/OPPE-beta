@@ -1,0 +1,68 @@
+import { auth } from '@/lib/auth'
+import { redirect, notFound } from 'next/navigation'
+import { prisma } from '@/lib/prisma'
+
+interface ProjectPageProps {
+  params: Promise<{ id: string }>
+}
+
+export default async function ProjectPage({ params }: ProjectPageProps) {
+  const session = await auth()
+
+  if (!session?.user) {
+    redirect('/login')
+  }
+
+  const { id } = await params
+  const projectId = parseInt(id, 10)
+  if (isNaN(projectId)) {
+    notFound()
+  }
+
+  const userId = parseInt(session.user.id as string, 10)
+  const project = await prisma.project.findFirst({
+    where: { id: projectId, userId },
+  })
+
+  if (!project) {
+    notFound()
+  }
+
+  return (
+    <div className="min-h-screen bg-gray-50">
+      <header className="bg-white border-b border-gray-200">
+        <div className="max-w-5xl mx-auto px-4 py-4 flex items-center">
+          <a
+            href="/dashboard"
+            className="text-sm text-gray-500 hover:text-gray-700 transition-colors mr-4"
+          >
+            ← 返回
+          </a>
+          <span className="text-gray-900 font-semibold">OPPE</span>
+        </div>
+      </header>
+
+      <main className="max-w-3xl mx-auto px-4 py-10">
+        <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-6 mb-6">
+          <h1 className="text-xl font-semibold text-gray-900 mb-3">
+            {project.name}
+          </h1>
+          {project.description && (
+            <p className="text-sm text-gray-700 leading-relaxed whitespace-pre-wrap">
+              {project.description}
+            </p>
+          )}
+          <p className="mt-3 text-xs text-gray-400">
+            创建于 {new Date(project.createdAt).toLocaleDateString('zh-CN')}
+          </p>
+        </div>
+
+        <div className="rounded-xl border border-dashed border-gray-300 bg-white p-8 text-center">
+          <p className="text-sm text-gray-500">
+            Planner Agent 将为你生成功能列表，请稍候...
+          </p>
+        </div>
+      </main>
+    </div>
+  )
+}

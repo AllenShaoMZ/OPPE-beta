@@ -5,6 +5,7 @@ import { prisma } from '@/lib/prisma'
 
 const createProjectSchema = z.object({
   name: z.string().min(1, '项目名称不能为空').max(100, '项目名称最多 100 个字符'),
+  description: z.string().optional(),
 })
 
 export async function POST(req: NextRequest) {
@@ -27,12 +28,13 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: message }, { status: 400 })
   }
 
-  const { name } = parsed.data
+  const { name, description } = parsed.data
   const userId = parseInt(session.user.id, 10)
 
   const project = await prisma.project.create({
     data: {
       name,
+      description,
       userId,
     },
   })
