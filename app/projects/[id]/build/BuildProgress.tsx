@@ -16,6 +16,8 @@ export default function BuildProgress({ projectId, totalFeatures }: BuildProgres
   const [messages, setMessages] = useState<string[]>([])
   const [done, setDone] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // Feature 025：SSE 连接前显示「正在连接...」占位
+  const [connecting, setConnecting] = useState(true)
   // 每条 feature 的 QA 状态，key 为 featureId
   const [qaStatusMap, setQAStatusMap] = useState<Map<string, QAStatus>>(new Map())
   // 当前正在 QA 验证的功能描述
@@ -26,6 +28,8 @@ export default function BuildProgress({ projectId, totalFeatures }: BuildProgres
     const es = new EventSource(`/api/projects/${projectId}/stream`)
 
     es.onmessage = (event: MessageEvent) => {
+      // 收到第一条消息，连接已建立
+      setConnecting(false)
       try {
         const data = JSON.parse(event.data as string) as SSEMessage
 
@@ -153,31 +157,60 @@ export default function BuildProgress({ projectId, totalFeatures }: BuildProgres
         })}
         {messages.length === 0 && !done && !error && (
           <li className="px-6 py-4 text-sm text-gray-400 text-center">
-            等待进度推送...
+            {connecting ? (
+              <span className="flex items-center justify-center gap-2">
+                <svg className="animate-spin w-4 h-4 text-blue-400" fill="none" viewBox="0 0 24 24">
+                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+                </svg>
+                正在连接...
+              </span>
+            ) : (
+              '等待进度推送...'
+            )}
           </li>
         )}
       </ul>
 
-      {/* 错误状态 */}
+      {/* 错误状态（Feature 023：展示具体失败原因） */}
       {error && (
-        <div className="px-6 py-4 text-sm text-red-600 bg-red-50 border-t border-red-100">
-          构建出错：{error}
+        <div className="px-6 py-4 bg-red-50 border-t border-red-200">
+          <div className="flex items-start gap-2">
+            <svg
+              className="w-5 h-5 text-red-500 shrink-0 mt-0.5"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              strokeWidth={2}
+            >
+              <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+            </svg>
+            <div>
+              <p className="text-sm font-semibold text-red-700">构建中断</p>
+              <p className="text-sm text-red-600 mt-0.5">{error}</p>
+            </div>
+          </div>
         </div>
       )}
 
-      {/* 完成状态 */}
+      {/* 完成状态（Feature 030：展示总结数据） */}
       {done && (
-        <div className="px-6 py-4 text-sm font-semibold text-green-700 bg-green-50 border-t border-green-100 flex items-center gap-2">
-          <svg
-            className="w-4 h-4 shrink-0"
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
-            strokeWidth={2}
-          >
-            <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-          </svg>
-          构建完成！
+        <div className="px-6 py-4 bg-green-50 border-t border-green-100">
+          <div className="flex items-center gap-2 mb-1">
+            <svg
+              className="w-5 h-5 text-green-600 shrink-0"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              strokeWidth={2}
+            >
+              <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+            </svg>
+            <span className="text-base font-semibold text-green-700">构建完成！🎉</span>
+          </div>
+          <p className="text-sm text-green-600 ml-7">
+            共构建 {total} 个功能，全部验证通过
+          </p>
         </div>
       )}
     </div>

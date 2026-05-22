@@ -41,8 +41,8 @@ export default async function DashboardPage() {
       <header className="bg-white border-b border-gray-200">
         <div className="max-w-5xl mx-auto px-4 py-4 flex items-center justify-between">
           <span className="text-gray-900 font-semibold">OPPE</span>
-          <div className="flex items-center">
-            <span className="text-sm text-gray-700">
+          <div className="flex items-center min-w-0">
+            <span className="text-sm text-gray-700 truncate max-w-[140px] sm:max-w-none">
               {session.user.email}
             </span>
             <LogoutButton />

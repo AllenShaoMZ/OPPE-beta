@@ -66,20 +66,24 @@ export default async function BuildPage({ params }: BuildPageProps) {
   return (
     <div className="min-h-screen bg-gray-50">
       <header className="bg-white border-b border-gray-200">
-        <div className="max-w-5xl mx-auto px-4 py-4 flex items-center">
+        <div className="max-w-5xl mx-auto px-4 py-4 flex items-center min-w-0">
           <a
             href={`/projects/${projectId}`}
-            className="text-sm text-gray-500 hover:text-gray-700 transition-colors mr-4"
+            className="text-sm text-gray-500 hover:text-gray-700 transition-colors mr-4 shrink-0"
           >
             ← 返回
           </a>
-          <span className="text-gray-900 font-semibold">OPPE</span>
+          <span className="text-gray-900 font-semibold truncate">OPPE</span>
         </div>
       </header>
 
       <main className="max-w-3xl mx-auto px-4 py-10">
         {/* 构建状态横幅 */}
-        <div className="bg-white rounded-xl border border-blue-200 shadow-sm p-6 mb-6 flex items-center gap-4">
+        <div className={`rounded-xl border shadow-sm p-6 mb-6 flex items-center gap-4 ${
+          project.status === 'completed'
+            ? 'bg-green-50 border-green-200'
+            : 'bg-white border-blue-200'
+        }`}>
           <div className="shrink-0">
             {project.status === 'building' ? (
               <svg
@@ -104,7 +108,7 @@ export default async function BuildPage({ params }: BuildPageProps) {
               </svg>
             ) : (
               <svg
-                className="h-8 w-8 text-green-500"
+                className="h-8 w-8 text-green-600"
                 fill="none"
                 viewBox="0 0 24 24"
                 stroke="currentColor"
@@ -115,13 +119,15 @@ export default async function BuildPage({ params }: BuildPageProps) {
             )}
           </div>
           <div>
-            <h1 className="text-base font-semibold text-gray-900">
+            <h1 className={`text-base font-semibold ${project.status === 'completed' ? 'text-green-800' : 'text-gray-900'}`}>
               {project.status === 'building'
                 ? 'Builder Agent 正在构建功能...'
-                : 'Builder Agent 构建完成'}
+                : '构建完成！🎉'}
             </h1>
-            <p className="text-sm text-gray-500 mt-0.5">
-              {project.name}
+            <p className={`text-sm mt-0.5 ${project.status === 'completed' ? 'text-green-700' : 'text-gray-500'}`}>
+              {project.status === 'completed'
+                ? `共 ${project.features.length} 个功能，全部验证通过 · ${project.name}`
+                : project.name}
             </p>
           </div>
         </div>
