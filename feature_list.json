@@ -90,7 +90,7 @@
       "点击「开始构建」按钮",
       "页面跳转到 /projects/[id] 并显示加载状态"
     ],
-    "passes": false
+    "passes": true
   },
   {
     "id": "007",

@@ -1,4 +1,44 @@
-[2026-05-22 21:00]
+[2026-05-22 22:00]
+角色：QA
+完成功能：用户可以在首页创建新项目并描述工具需求（feature_id: 006）
+验收结果：通过
+各维度评分：功能完整性 9/10、数据正确性 9/10、用户体验 8/10、视觉设计 9/10、代码质量 9/10（最低分 8，高于通过线 6）
+已验证的 acceptance_criteria（共 10 条，全部通过）：
+  1. 登录后访问 /dashboard，页面正常加载，显示「新建项目」按钮（蓝色，rgb(37,99,235)，文案精确为「新建项目」）✓
+  2. 点击「新建项目」按钮，页面在 449ms 内跳转到 /projects/new（URL 精确匹配）✓
+  3. /projects/new 页面显示大 textarea（6 行，placeholder="描述你想要的工具，例如：帮我做一个管理读书笔记的工具"）✓
+  4. 在文本框中输入「帮我追踪每天喝水量，记录时间和容量」，值精确匹配 ✓
+  5. 页面显示「开始构建」按钮（蓝色，可见）✓
+  6. 点击「开始构建」，POST /api/projects 返回 201，响应体含 name+description 字段 ✓
+  7. 页面跳转到 /projects/6（数字 ID，URL 精确匹配格式）✓
+  8. /projects/[id] 页面显示项目需求描述「帮我追踪每天喝水量，记录时间和容量」（段落精确匹配）✓
+  9. /projects/[id] 页面显示「Planner Agent 将为你生成功能列表，请稍候...」静态提示文字 ✓
+  10. 未登录直接访问 /projects/new，1016ms 内重定向到 /login ✓
+扩展场景验证（全部通过）：
+  - 刷新 /projects/[id]：描述文字保留，Planner 提示保留，URL 不变（持久化验证通过）✓
+  - 空描述提交：显示「请描述你想要的工具」红色提示，页面停留在 /projects/new（不跳转）✓
+视觉验证：
+  - 1280px / 768px / 375px 三个视口布局均正常，无元素溢出
+  - 「开始构建」按钮：background=rgb(37,99,235)（蓝色），color=rgb(255,255,255)（白色），fontSize=14px，语义正确
+  - textarea：lineHeight=20px，fontSize=14px，rows=6，视觉合理
+  - 页面字体 1 种（__Inter_f367f3），视觉统一
+  - /projects/[id] 含项目名称、描述、创建日期、虚线框 Planner 提示，布局清晰
+代码质量：
+  - tsc --noEmit 零错误
+  - NewProjectButton.tsx、NewProjectPage、ProjectPage 命名符合 PascalCase
+  - app/projects/new/page.tsx：'use client'，受控 textarea，handleSubmit 含空值校验（setError），无 any 类型
+  - app/projects/[id]/page.tsx：服务端组件，auth() session 保护，prisma.project.findFirst（含 userId 过滤防越权），notFound() 处理
+  - app/api/projects/route.ts：zod 校验（name min(1) max(100)，description optional），Prisma Client 操作，无 SQL 拼接
+  - middleware.ts：matcher 含 /projects/:path*，正确保护路由，无新增第三方依赖
+轻微问题（不影响通过）：
+  - /projects/new 提交后 name 字段：当描述 ≤ 20 字时 name = 完整描述（「帮我追踪每天喝水量，记录时间和容量」= 16 字，name 与 description 相同），这属于合理边界行为，功能正确
+  - /projects/[id] 页面的「加载状态」（feature_list.json 006 步骤描述为「显示加载状态」）实际为静态 Planner 提示文字，不是动态加载动画，属于 sprint_contract.json 中的 out_of_scope 范围（Planner Agent 实际调用属 007），不阻断
+已更新：feature_list.json 中 id "006" passes 改为 true
+截图保存路径：qa-screenshots/ac1-006-dashboard.png、ac2-006-projects-new.png、ac3-006-new-page.png、ac7-006-project-detail.png、ac-ext-006-after-reload.png、ac10-006-unauth-redirect.png、ac-ext-006-empty-description-error.png、ac1-006-dashboard-{1280/768/375}px.png、ac3-006-new-page-{1280/768/375}px.png、ac7-006-project-detail-{1280/768/375}px.png
+下一步建议：Builder 继续实现下一优先级功能（feature_id: 007，Planner Agent 根据用户描述生成功能列表并展示给用户）
+当前可运行状态：✅ 正常
+---
+
 角色：Builder
 完成功能：用户可以在首页创建新项目并描述工具需求（feature_id: 006）
 技术细节：
