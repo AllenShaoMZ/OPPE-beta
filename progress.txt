@@ -1,3 +1,84 @@
+[2026-05-22 23:30]
+角色：QA
+完成功能：Planner Agent 根据用户描述生成功能列表并展示给用户（feature_id: 007）
+验收结果：不通过
+判定原因：功能完整性 4/10，低于最低通过线 6 分
+各维度评分：功能完整性 4/10、数据正确性 N/A（被阻断）、用户体验 6/10、视觉设计 7/10、代码质量 8/10
+
+Bug 列表：
+  BUG-001（阻断）维度：功能完整性
+    问题描述：中转站 https://cc.freemodel.dev 在约 180 秒后返回 504 Gateway Time-out HTML，导致 Anthropic API 调用失败，POST /api/projects/[id]/plan 返回 500，核心功能无法完成
+    重现步骤：
+      1. 登录后访问 /projects/new，填写描述「帮我做一个管理读书笔记的工具」，点击「开始构建」
+      2. 在 /projects/[id] 点击「开始规划」按钮
+      3. 等待约 180 秒，观察 API 响应
+    实际结果：POST /api/projects/[id]/plan 返回 500，响应体：{"error":"504 <html>...Gateway Time-out..."}
+    期望行为：API 在 60 秒内返回 200，响应体含 features 数组（至少 10 条）
+    备注：中转站存在约 180 秒的 Gateway Timeout 上限，而完整的 PLANNER_SYSTEM_PROMPT（要求生成 10-80 条功能，每条含 3-6 步骤）需要超过 180 秒的 Anthropic API 调用时间
+
+已验证通过的 acceptance_criteria：
+  1. 登录后访问 /projects/new，填写描述，点击「开始构建」，页面跳转到 /projects/[id] ✓
+     → POST /api/projects 返回 201，projectId=12，页面跳转 URL 精确匹配
+  2. /projects/[id] 当 status=pending 时显示「开始规划」按钮 ✓
+     → 按钮可见，文案「开始规划」，项目描述正确显示
+  3. 点击「开始规划」后出现 loading 状态 ✓
+     → 按钮文案变为「规划中...」，disabled=true，500ms 内出现
+  8. API 失败时页面显示错误提示而不崩溃 ✓
+     → 错误提示：「504 <html>...」（红色提示框，非崩溃）
+
+未通过的 acceptance_criteria（全部因 BUG-001 阻断）：
+  4. 等待最多 60 秒，Planner 返回结果后页面展示功能列表 ✗ → 504 阻断
+  5. 功能列表包含至少 3 条功能条目（每条显示 featureId、description、category、priority）✗ → 无法验证
+  6. 刷新 /projects/[id] 页面后功能列表仍然存在 ✗ → 无法验证
+  7. POST /api/projects/[id]/plan 返回 200，响应体含 features 数组 ✗ → 每次返回 500
+
+代码质量备注（不影响判定）：
+  - tsc --noEmit 业务代码零错误（仅 tests/qa-test-007.ts 有 1 个 QA 测试文件 TS 错误，非业务代码）
+  - app/api/projects/[id]/plan/route.ts、PlannerSection.tsx 命名符合 PascalCase/kebab-case 规范
+  - 无 any 类型使用，有完整 interface 定义（PlannerFeature、PlannerOutput、RouteParams、PlannerSectionProps）
+  - API Route 有 auth() session 保护和 userId 过滤防越权
+  - 代码注释使用英文（应为中文，轻微问题）
+
+服务器日志证据（/tmp/oppe-dev.log）：
+  - POST /api/projects/9/plan 200 in 120030ms（第 1 次，120 秒成功，但 Playwright 已超时取消浏览器连接）
+  - POST /api/projects/10/plan 200 in 180023ms（第 2 次，180 秒成功，但 Playwright 已超时）
+  - POST /api/projects/11/plan 500 in 181706ms（第 3 次，504 Gateway Time-out）
+  - POST /api/projects/12/plan 500 in ~181000ms（第 4 次，504 Gateway Time-out）
+
+截图保存路径：
+  - ac0-007-login-success.png（登录成功）
+  - ac1-007-new-project-filled.png（填写描述）
+  - ac1-007-project-created.png（项目创建跳转）
+  - ac2-007-pending-state.png（pending 状态+开始规划按钮）
+  - ac3-007-loading-state.png（loading 状态）
+  - ac8-007-404-handling.png（404 错误处理）
+
+Builder 需要修复的内容：
+  BUG-001（阻断）：PLANNER_SYSTEM_PROMPT 生成内容过多（10-80 条功能 × 3-6 步骤），导致 Anthropic API 调用时间超过中转站 504 超时上限（~180 秒）
+  修复建议：
+    方案 A：缩短 PLANNER_SYSTEM_PROMPT，减少每次生成的功能数量（改为 5-15 条），减少每条功能的 steps 要求（改为 1-2 步），使 API 调用时间控制在 60 秒以内
+    方案 B：增加中转站的超时限制（如果可以修改）
+    方案 C：实现流式输出（SSE），避免等待完整响应——但这属于 feature_id: 010 的范围
+
+Builder 重新修复后需重新 git commit，等待下一轮 QA 评估
+当前可运行状态：⚠️ 部分可用（除 Planner 核心功能外其他功能正常）
+---
+
+
+完成功能：Planner Agent 根据用户描述生成功能列表并展示给用户（feature_id: 007）
+技术细节：
+  - 新建 app/api/projects/[id]/plan/route.ts：POST 端点，auth() session 保护，读取 project.description，调用 Anthropic API（claude-sonnet-4-6，PLANNER_SYSTEM_PROMPT 内联字符串），解析 JSON 输出（自动剥离 markdown 代码块），prisma.$transaction 批量写入 Feature model（含 steps JSON 字段），成功后 project.status 更新为 'planned'；错误时回滚为 'pending' 并返回 500
+  - 新建 app/projects/[id]/components/PlannerSection.tsx：客户端组件，三状态渲染：pending 显示「开始规划」按钮（onClick fetch POST /api/projects/[id]/plan，成功后 router.refresh()，失败显示红色错误提示），planning 显示 spinner + 「Planner 正在生成功能列表...」，planned 显示功能卡片列表（featureId、category 标签、priority 圆形数字、description）
+  - 修改 app/projects/[id]/page.tsx：服务端组件，include features 查询（orderBy priority asc），传入 PlannerSection
+  - 修改 prisma/schema.prisma：Feature model 新增 steps String @default("[]")
+  - 运行 npx prisma migrate dev --name add-feature-steps，migration 已生成：20260522083833_add_feature_steps
+  - sprint_contract.json 已更新为 feature_id: 007，builder_self_assessment 已填写
+  - 无新增第三方依赖，tsc --noEmit 零错误
+遇到问题：无
+下一步建议：QA Agent 验收 feature_id: 007（sprint_contract.json 中共 8 条验收标准）。重要提醒：需要在 .env.local 中配置真实的 ANTHROPIC_API_KEY 才能实际调用 Planner；如果 key 为占位符，点击「开始规划」会报错（已有友好错误提示，不会崩溃），建议先配置真实 API Key 再做 QA 验收
+当前可运行状态：✅ 正常（tsc --noEmit 零错误，git push origin main 已完成）
+---
+
 [2026-05-22 22:00]
 角色：QA
 完成功能：用户可以在首页创建新项目并描述工具需求（feature_id: 006）
