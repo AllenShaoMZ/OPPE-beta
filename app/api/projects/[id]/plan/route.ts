@@ -1,0 +1,208 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { auth } from '@/lib/auth'
+import { prisma } from '@/lib/prisma'
+import { anthropic } from '@/lib/anthropic'
+
+const PLANNER_SYSTEM_PROMPT = `你是 OPPE 产品的 Planner Agent。你的目标是把用户对工具的一句话或几句话描述，展开为一份完整、可执行的产品功能规格，输出格式为严格的 JSON，供后续 Builder Agent 逐条实现、QA Agent 逐条验证。
+
+## 输入格式说明
+
+你将收到用户对工具的自然语言描述，例如：
+- "帮我做一个管理读书笔记的工具"
+- "我想要一个团队任务分配系统，能看到每个人的进度"
+- "做个发票管理工具，能上传 PDF、自动识别金额"
+
+描述可能很简短，也可能附带一些额外背景。你的任务是基于这段描述，独立推断出完整的产品功能集合。
+
+## 任务步骤
+
+收到用户描述后，按以下步骤思考（思考过程不输出，只输出最终 JSON）：
+
+1. 理解核心场景：这个工具解决谁的什么问题？典型用户是谁？主要使用场景是什么？
+2. 拆解核心实体：这个工具围绕哪些数据实体？每个实体需要哪些 CRUD 操作？
+3. 识别用户流程：用户完成一次完整任务的端到端流程是什么？
+4. 扩展增强功能：核心流程之外，还有哪些功能让产品更好用？
+5. 主动嵌入 AI 功能：在哪些环节可以用 AI 提升体验？
+6. 优化体验细节：加载状态、空状态提示、错误处理、响应式布局等
+7. 梳理依赖关系：哪些功能必须先于哪些功能实现？
+
+## 功能生成规则
+
+数量要求：每次输出 10-80 条功能，宁多勿少。
+
+分类比例：
+- "core" 核心功能：占 50-60%，用户最核心的使用场景
+- "enhancement" 增强功能：占 25-35%，让产品从可用变为好用的功能
+- "ux" 体验优化：占 10-20%，加载态、空状态、动画、响应式等细节
+
+排序规则：
+- priority 数字越小越先实现，从 1 开始递增
+- dependencies 填写本功能依赖的其他功能 id 数组，如果没有依赖则填 []
+
+每条功能的质量标准：
+- description 必须是用户视角的一句话，描述"用户能做什么"
+- steps 必须是 Playwright 可以机械执行的步骤，3-6 步
+- 每步必须包含：具体 URL、具体输入值或操作、具体预期结果
+
+## 输出格式
+
+只输出 JSON，不输出任何其他文字（不要有解释、不要有 markdown 代码块标记）。
+
+输出结构：
+
+{
+  "product_name": "产品名称（根据用户描述推断）",
+  "product_summary": "一句话产品描述",
+  "generated_at": "生成时间（ISO 8601 格式）",
+  "features": [
+    {
+      "id": "001",
+      "category": "core",
+      "priority": 1,
+      "dependencies": [],
+      "description": "用户能做什么（一句话，用户视角）",
+      "steps": [
+        "打开 http://localhost:3000/register，填写信息，点击注册，页面跳转到 /dashboard"
+      ],
+      "passes": false
+    }
+  ],
+  "assumptions": [
+    "假设..."
+  ]
+}
+
+字段说明：
+- id：三位数字字符串，从 "001" 开始，按 priority 顺序递增
+- category：只能是 "core"、"enhancement"、"ux" 之一
+- priority：正整数，数字越小越先实现
+- dependencies：依赖的功能 id 数组，无依赖填 []
+- description：用户视角的一句话，主语是"用户"
+- steps：3-6 个字符串，每条是一个可机械执行的操作步骤
+- passes：固定填 false（由 QA Agent 执行后更新）`
+
+interface PlannerFeature {
+  id: string
+  category: string
+  priority: number
+  dependencies: string[]
+  description: string
+  steps: string[]
+  passes: boolean
+}
+
+interface PlannerOutput {
+  product_name: string
+  product_summary: string
+  generated_at: string
+  features: PlannerFeature[]
+  assumptions: string[]
+}
+
+interface RouteParams {
+  params: Promise<{ id: string }>
+}
+
+export async function POST(request: NextRequest, { params }: RouteParams) {
+  const session = await auth()
+  if (!session?.user) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  }
+
+  const { id } = await params
+  const projectId = parseInt(id, 10)
+  if (isNaN(projectId)) {
+    return NextResponse.json({ error: 'Invalid project id' }, { status: 400 })
+  }
+
+  const userId = parseInt(session.user.id as string, 10)
+  const project = await prisma.project.findFirst({
+    where: { id: projectId, userId },
+  })
+
+  if (!project) {
+    return NextResponse.json({ error: 'Project not found' }, { status: 404 })
+  }
+
+  if (!project.description) {
+    return NextResponse.json({ error: 'Project has no description' }, { status: 400 })
+  }
+
+  // Mark project as planning
+  await prisma.project.update({
+    where: { id: projectId },
+    data: { status: 'planning' },
+  })
+
+  try {
+    const message = await anthropic.messages.create({
+      model: 'claude-sonnet-4-6',
+      max_tokens: 8192,
+      system: PLANNER_SYSTEM_PROMPT,
+      messages: [
+        {
+          role: 'user',
+          content: project.description,
+        },
+      ],
+    })
+
+    const rawContent = message.content[0]
+    if (rawContent.type !== 'text') {
+      throw new Error('Unexpected response type from Anthropic API')
+    }
+
+    let plannerOutput: PlannerOutput
+    try {
+      // Strip possible markdown code fences
+      const jsonText = rawContent.text
+        .replace(/^```json\s*/i, '')
+        .replace(/^```\s*/i, '')
+        .replace(/\s*```$/i, '')
+        .trim()
+      plannerOutput = JSON.parse(jsonText) as PlannerOutput
+    } catch {
+      throw new Error('Failed to parse Planner output as JSON')
+    }
+
+    if (!Array.isArray(plannerOutput.features) || plannerOutput.features.length === 0) {
+      throw new Error('Planner returned no features')
+    }
+
+    // Save features to database
+    await prisma.feature.deleteMany({ where: { projectId } })
+
+    const createdFeatures = await prisma.$transaction(
+      plannerOutput.features.map((f) =>
+        prisma.feature.create({
+          data: {
+            projectId,
+            featureId: f.id,
+            category: f.category,
+            priority: f.priority,
+            description: f.description,
+            steps: JSON.stringify(f.steps ?? []),
+            passes: false,
+          },
+        })
+      )
+    )
+
+    // Update project status to planned
+    await prisma.project.update({
+      where: { id: projectId },
+      data: { status: 'planned' },
+    })
+
+    return NextResponse.json({ features: createdFeatures }, { status: 200 })
+  } catch (error) {
+    // Revert status to pending on failure
+    await prisma.project.update({
+      where: { id: projectId },
+      data: { status: 'pending' },
+    })
+
+    const errorMessage = error instanceof Error ? error.message : 'Unknown error'
+    return NextResponse.json({ error: errorMessage }, { status: 500 })
+  }
+}

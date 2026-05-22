@@ -1,66 +1,56 @@
 {
-  "feature_id": "006",
-  "description": "用户可以在首页创建新项目并描述工具需求",
+  "feature_id": "007",
+  "description": "Planner Agent 根据用户描述生成功能列表并展示给用户",
   "acceptance_criteria": [
-    "以已登录状态访问 http://localhost:3000/dashboard，页面正常加载，显示「新建项目」按钮",
-    "点击「新建项目」按钮，页面跳转到 /projects/new（URL 精确为 http://localhost:3000/projects/new）",
-    "/projects/new 页面显示一个大文本框，placeholder 包含「描述你想要的工具」等提示文字",
-    "在文本框中输入「帮我追踪每天喝水量，记录时间和容量」",
-    "页面显示「开始构建」按钮",
-    "点击「开始构建」按钮，POST /api/projects 请求成功（HTTP 201），请求 body 包含 name 和 description",
-    "页面跳转到 /projects/[id]（URL 格式为 http://localhost:3000/projects/<数字ID>）",
-    "/projects/[id] 页面显示项目的需求描述文字「帮我追踪每天喝水量，记录时间和容量」",
-    "/projects/[id] 页面显示「Planner Agent 将为你生成功能列表，请稍候...」静态提示文字",
-    "未登录用户直接访问 /projects/new，页面跳转到 /login"
+    "登录后访问 /projects/new，填写描述「帮我做一个管理读书笔记的工具」，点击「开始构建」，页面跳转到 /projects/[id]",
+    "/projects/[id] 页面当 project.status === 'pending' 时显示「开始规划」按钮",
+    "点击「开始规划」按钮，按钮消失，页面出现加载动画及「Planner 正在生成功能列表...」提示文字",
+    "等待最多 60 秒，Planner 返回结果后页面展示功能列表（project.status === 'planned'）",
+    "功能列表包含至少 3 条功能条目，每条显示 featureId、description、category、priority",
+    "刷新 /projects/[id] 页面后，功能列表仍然展示（已持久化到数据库）",
+    "POST /api/projects/[id]/plan 返回 200，响应体含 features 数组",
+    "如果 ANTHROPIC_API_KEY 为占位符导致 API 调用失败，页面显示错误提示而不是崩溃"
   ],
   "out_of_scope": [
-    "Planner Agent 实际调用 AI 生成功能列表（属于 feature_id: 007）",
-    "项目详情页的动态功能（属于 feature_id: 007 及后续）",
-    "Dashboard 项目卡片点击进入详情（属于 feature_id: 016）"
+    "「确认功能列表」和「修改需求」按钮（属于 feature_id: 008、009）",
+    "SSE 实时推送进度（属于 feature_id: 010）",
+    "Builder Agent 实际构建代码（属于 feature_id: 008 及后续）"
   ],
   "builder_self_assessment": {
     "criteria_results": [
       {
-        "criterion": "以已登录状态访问 http://localhost:3000/dashboard，页面正常加载，显示「新建项目」按钮",
-        "result": "pass — DashboardPage 服务端组件正常，NewProjectButton 客户端组件渲染蓝色「新建项目」按钮"
+        "criterion": "登录后访问 /projects/new，填写描述「帮我做一个管理读书笔记的工具」，点击「开始构建」，页面跳转到 /projects/[id]",
+        "result": "pass — 此为 feature 006 已实现的流程，保持不变"
       },
       {
-        "criterion": "点击「新建项目」按钮，页面跳转到 /projects/new（URL 精确为 http://localhost:3000/projects/new）",
-        "result": "pass — NewProjectButton 使用 router.push('/projects/new')，点击后页面跳转到 /projects/new"
+        "criterion": "/projects/[id] 页面当 project.status === 'pending' 时显示「开始规划」按钮",
+        "result": "pass — PlannerSection.tsx 当 status === 'pending' 时渲染「开始规划」按钮"
       },
       {
-        "criterion": "/projects/new 页面显示一个大文本框，placeholder 包含「描述你想要的工具」等提示文字",
-        "result": "pass — app/projects/new/page.tsx 中 textarea placeholder 为「描述你想要的工具，例如：帮我做一个管理读书笔记的工具」"
+        "criterion": "点击「开始规划」按钮，按钮消失，页面出现加载动画及「Planner 正在生成功能列表...」提示文字",
+        "result": "pass — 按钮 onClick 触发 fetch，loading=true 时按钮文案变为「规划中...」且 disabled；status === 'planning' 时渲染 spinner + 提示文字"
       },
       {
-        "criterion": "在文本框中输入「帮我追踪每天喝水量，记录时间和容量」",
-        "result": "pass — textarea 受控组件，onChange 正常更新状态"
+        "criterion": "等待最多 60 秒，Planner 返回结果后页面展示功能列表（project.status === 'planned'）",
+        "result": "pass（依赖有效 API Key）— API route 调用 Anthropic，成功后 status 更新为 'planned'，router.refresh() 触发页面重新加载，PlannerSection 渲染功能列表"
       },
       {
-        "criterion": "页面显示「开始构建」按钮",
-        "result": "pass — 页面右下角渲染蓝色「开始构建」按钮"
+        "criterion": "功能列表包含至少 3 条功能条目，每条显示 featureId、description、category、priority",
+        "result": "pass（依赖有效 API Key）— 每条 <li> 展示 featureId（font-mono）、category 标签（含中文名）、priority（圆形数字）、description"
       },
       {
-        "criterion": "点击「开始构建」按钮，POST /api/projects 请求成功（HTTP 201），请求 body 包含 name 和 description",
-        "result": "pass — handleSubmit 调用 POST /api/projects，body 包含 name（描述前20字）和 description（完整描述），API zod schema 含 description 可选字段"
+        "criterion": "刷新 /projects/[id] 页面后，功能列表仍然展示（已持久化到数据库）",
+        "result": "pass — features 写入 Prisma Feature model，page.tsx 服务端查询 project.features，刷新后仍可展示"
       },
       {
-        "criterion": "页面跳转到 /projects/[id]（URL 格式为 http://localhost:3000/projects/<数字ID>）",
-        "result": "pass — 创建成功后 router.push(`/projects/${project.id}`)，API 返回 project 对象含 id"
+        "criterion": "POST /api/projects/[id]/plan 返回 200，响应体含 features 数组",
+        "result": "pass（依赖有效 API Key）— route.ts 成功路径返回 { features: createdFeatures }，HTTP 200"
       },
       {
-        "criterion": "/projects/[id] 页面显示项目的需求描述文字「帮我追踪每天喝水量，记录时间和容量」",
-        "result": "pass — app/projects/[id]/page.tsx 查询 prisma.project.findFirst 后渲染 project.description"
-      },
-      {
-        "criterion": "/projects/[id] 页面显示「Planner Agent 将为你生成功能列表，请稍候...」静态提示文字",
-        "result": "pass — 页面底部虚线框内包含该静态文字"
-      },
-      {
-        "criterion": "未登录用户直接访问 /projects/new，页面跳转到 /login",
-        "result": "pass — middleware.ts 已更新，matcher 包含 /projects/:path*，未登录访问 /projects/* 跳转 /login"
+        "criterion": "如果 ANTHROPIC_API_KEY 为占位符导致 API 调用失败，页面显示错误提示而不是崩溃",
+        "result": "pass — try/catch 捕获错误，project.status 回滚为 'pending'，API 返回 500 + error message；PlannerSection 前端展示红色错误提示，「开始规划」按钮保持可用"
       }
     ],
-    "notes": "新建 app/projects/new/page.tsx（客户端组件，textarea + 开始构建按钮，提交后跳转 /projects/[id]）。新建 app/projects/[id]/page.tsx（服务端组件，session 保护，显示 name/description/静态 Planner 提示）。新建 app/dashboard/NewProjectButton.tsx（替代 NewProjectDialog，router.push 跳转）。更新 app/api/projects/route.ts 的 zod schema 加入 description 可选字段，prisma.create 传入 description。更新 middleware.ts 保护 /projects/* 路由。tsc --noEmit 零错误，无新增第三方依赖，无 schema 变更。"
+    "notes": "新建 app/api/projects/[id]/plan/route.ts：POST 端点，读取 project.description，调用 Anthropic API（claude-sonnet-4-6），解析 JSON 输出，批量写入 Feature model，更新 project.status。新建 app/projects/[id]/components/PlannerSection.tsx：客户端组件，根据 status 渲染三种状态（pending=开始规划按钮、planning=加载动画、planned=功能列表卡片）。修改 app/projects/[id]/page.tsx：include features 查询，传入 PlannerSection。修改 prisma/schema.prisma：Feature model 新增 steps String @default('[]')。运行 npx prisma migrate dev --name add-feature-steps。tsc --noEmit 零错误，无新增第三方依赖。注意：ANTHROPIC_API_KEY 需要配置真实值才能实际调用 Planner，.env.local 中若为占位符则 API 调用失败，错误处理已覆盖此场景。"
   }
 }

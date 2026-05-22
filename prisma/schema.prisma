@@ -39,6 +39,7 @@ model Feature {
   category    String
   priority    Int
   description String
+  steps       String   @default("[]")
   passes      Boolean  @default(false)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt

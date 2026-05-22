@@ -1,6 +1,7 @@
 import { auth } from '@/lib/auth'
 import { redirect, notFound } from 'next/navigation'
 import { prisma } from '@/lib/prisma'
+import PlannerSection from './components/PlannerSection'
 
 interface ProjectPageProps {
   params: Promise<{ id: string }>
@@ -22,6 +23,11 @@ export default async function ProjectPage({ params }: ProjectPageProps) {
   const userId = parseInt(session.user.id as string, 10)
   const project = await prisma.project.findFirst({
     where: { id: projectId, userId },
+    include: {
+      features: {
+        orderBy: { priority: 'asc' },
+      },
+    },
   })
 
   if (!project) {
@@ -57,11 +63,11 @@ export default async function ProjectPage({ params }: ProjectPageProps) {
           </p>
         </div>
 
-        <div className="rounded-xl border border-dashed border-gray-300 bg-white p-8 text-center">
-          <p className="text-sm text-gray-500">
-            Planner Agent 将为你生成功能列表，请稍候...
-          </p>
-        </div>
+        <PlannerSection
+          projectId={project.id}
+          status={project.status}
+          features={project.features}
+        />
       </main>
     </div>
   )
