@@ -67,6 +67,7 @@ export default async function ProjectPage({ params }: ProjectPageProps) {
           projectId={project.id}
           status={project.status}
           features={project.features}
+          description={project.description ?? ''}
         />
       </main>
     </div>

@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { Dialog } from '@base-ui/react/dialog'
 
 interface Feature {
   id: number
@@ -20,6 +21,7 @@ interface PlannerSectionProps {
   projectId: number
   status: string
   features: Feature[]
+  description?: string
 }
 
 const categoryLabel: Record<string, string> = {
@@ -34,12 +36,18 @@ const categoryColor: Record<string, string> = {
   ux: 'bg-green-100 text-green-700',
 }
 
-export default function PlannerSection({ projectId, status, features }: PlannerSectionProps) {
+export default function PlannerSection({ projectId, status, features, description = '' }: PlannerSectionProps) {
   const router = useRouter()
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [buildLoading, setBuildLoading] = useState(false)
   const [buildError, setBuildError] = useState<string | null>(null)
+
+  // 重新规划 Dialog 相关状态
+  const [replanOpen, setReplanOpen] = useState(false)
+  const [replanDesc, setReplanDesc] = useState(description)
+  const [replanLoading, setReplanLoading] = useState(false)
+  const [replanError, setReplanError] = useState<string | null>(null)
 
   async function handleStartPlanning() {
     setLoading(true)
@@ -80,6 +88,49 @@ export default function PlannerSection({ projectId, status, features }: PlannerS
     } catch (err) {
       setBuildError(err instanceof Error ? err.message : '启动构建失败，请稍后重试')
       setBuildLoading(false)
+    }
+  }
+
+  // 提交「重新规划」：先 PATCH 更新描述，再 POST 触发 Planner 重新生成
+  async function handleReplan() {
+    // 客户端校验：描述不能为空
+    if (!replanDesc.trim()) {
+      setReplanError('项目描述不能为空')
+      return
+    }
+
+    setReplanLoading(true)
+    setReplanError(null)
+
+    try {
+      // 第一步：更新描述，status 重置为 pending
+      const patchRes = await fetch(`/api/projects/${projectId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ description: replanDesc.trim() }),
+      })
+
+      if (!patchRes.ok) {
+        const data = (await patchRes.json()) as { error?: string }
+        throw new Error(data.error ?? '更新描述失败，请稍后重试')
+      }
+
+      // 第二步：调用 Planner 重新生成功能列表
+      const planRes = await fetch(`/api/projects/${projectId}/plan`, {
+        method: 'POST',
+      })
+
+      if (!planRes.ok) {
+        throw new Error('重新规划失败，请稍后重试')
+      }
+
+      // 成功后关闭 Dialog，刷新页面展示新功能列表
+      setReplanOpen(false)
+      router.refresh()
+    } catch (err) {
+      setReplanError(err instanceof Error ? err.message : '重新规划失败，请稍后重试')
+    } finally {
+      setReplanLoading(false)
     }
   }
 
@@ -177,21 +228,83 @@ export default function PlannerSection({ projectId, status, features }: PlannerS
           </ul>
         </div>
 
-        {/* 「开始构建」按钮区域 */}
+        {/* 按钮区域：「重新规划」和「开始构建」 */}
         <div className="mt-6 flex flex-col items-center gap-3">
           {buildError && (
             <p className="text-sm text-red-600 bg-red-50 rounded-lg px-4 py-2 w-full text-center">
               {buildError}
             </p>
           )}
-          <button
-            onClick={handleStartBuilding}
-            disabled={buildLoading}
-            className="px-6 py-3 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-700 disabled:opacity-60 transition-colors"
-          >
-            {buildLoading ? '启动中...' : '开始构建'}
-          </button>
+          <div className="flex items-center gap-3">
+            {/* 「重新规划」按钮，触发 Dialog */}
+            <button
+              onClick={() => {
+                setReplanDesc(description)
+                setReplanError(null)
+                setReplanOpen(true)
+              }}
+              className="px-5 py-2.5 bg-white border border-gray-300 text-gray-700 text-sm font-medium rounded-lg hover:bg-gray-50 transition-colors"
+            >
+              重新规划
+            </button>
+
+            <button
+              onClick={handleStartBuilding}
+              disabled={buildLoading}
+              className="px-6 py-3 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-700 disabled:opacity-60 transition-colors"
+            >
+              {buildLoading ? '启动中...' : '开始构建'}
+            </button>
+          </div>
         </div>
+
+        {/* 重新规划 Dialog */}
+        <Dialog.Root open={replanOpen} onOpenChange={setReplanOpen}>
+          <Dialog.Portal>
+            {/* 遮罩层 */}
+            <Dialog.Backdrop className="fixed inset-0 bg-black/40 z-40" />
+
+            {/* Dialog 内容 */}
+            <Dialog.Popup className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-full max-w-lg bg-white rounded-xl shadow-xl p-6">
+              <Dialog.Title className="text-lg font-semibold text-gray-900 mb-2">
+                修改需求描述
+              </Dialog.Title>
+              <Dialog.Description className="text-sm text-gray-500 mb-4">
+                修改描述后，Planner 将重新生成功能列表，旧功能列表将被替换。
+              </Dialog.Description>
+
+              <textarea
+                value={replanDesc}
+                onChange={(e) => setReplanDesc(e.target.value)}
+                rows={6}
+                placeholder="描述你想要的工具，例如：帮我做一个管理读书笔记的工具"
+                className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm text-gray-800 resize-none focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+              />
+
+              {replanError && (
+                <p className="mt-2 text-sm text-red-600 bg-red-50 rounded-lg px-3 py-2">
+                  {replanError}
+                </p>
+              )}
+
+              <div className="mt-4 flex justify-end gap-3">
+                <Dialog.Close
+                  disabled={replanLoading}
+                  className="px-4 py-2 text-sm text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-60 transition-colors"
+                >
+                  取消
+                </Dialog.Close>
+                <button
+                  onClick={handleReplan}
+                  disabled={replanLoading}
+                  className="px-5 py-2 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-700 disabled:opacity-60 transition-colors"
+                >
+                  {replanLoading ? '生成中...' : '重新生成'}
+                </button>
+              </div>
+            </Dialog.Popup>
+          </Dialog.Portal>
+        </Dialog.Root>
       </div>
     )
   }
