@@ -515,5 +515,267 @@
       "成功状态在刷新页面后仍然显示"
     ],
     "passes": true
+  },
+  {
+    "id": "031",
+    "category": "core",
+    "priority": 1,
+    "dependencies": [],
+    "description": "用户可以在 Dashboard 或工具详情页对工具进行重命名，修改后立即生效并同步显示",
+    "steps": [
+      "打开 /dashboard，点击某个项目卡片上的重命名按钮，在弹出的输入框中输入新名称并确认，预期该项目卡片标题更新为新名称",
+      "打开 /tools/[id]，点击页面顶部工具名称旁的编辑图标，修改名称后提交，预期页面标题及浏览器 tab 同步更新"
+    ],
+    "passes": false
+  },
+  {
+    "id": "032",
+    "category": "core",
+    "priority": 2,
+    "dependencies": [
+      "031"
+    ],
+    "description": "用户可以删除工具及其全部关联数据，删除前需通过确认对话框二次确认",
+    "steps": [
+      "打开 /dashboard，点击某个项目卡片上的删除按钮，预期弹出包含工具名称的确认对话框",
+      "在确认对话框中点击「确认删除」，预期该工具从列表中消失，再次访问 /tools/[id] 返回 404"
+    ],
+    "passes": false
+  },
+  {
+    "id": "033",
+    "category": "core",
+    "priority": 3,
+    "dependencies": [],
+    "description": "用户可以在工具详情页顶部查看工具的元信息，包括生成时间、功能数量和数据记录总数",
+    "steps": [
+      "打开 /tools/[id]，预期页面顶部 meta 区域显示「生成时间」「功能数量」「数据记录总数」三项信息且数值与实际一致"
+    ],
+    "passes": false
+  },
+  {
+    "id": "034",
+    "category": "core",
+    "priority": 4,
+    "dependencies": [
+      "033"
+    ],
+    "description": "用户可以对已有工具重新触发 Builder 构建，新版本构建完成后覆盖原工具，工具链接不变",
+    "steps": [
+      "打开 /dashboard 或 /tools/[id]，点击「重新构建」按钮，预期页面跳转至构建进度页并以 SSE 实时展示构建日志",
+      "构建完成后访问原工具链接 /tools/[id]，预期工具功能已更新，元信息中生成时间刷新为本次构建时间"
+    ],
+    "passes": false
+  },
+  {
+    "id": "035",
+    "category": "enhancement",
+    "priority": 5,
+    "dependencies": [
+      "032"
+    ],
+    "description": "用户在确认删除对话框中可以看到将被删除的数据记录总数，帮助其评估删除影响",
+    "steps": [
+      "打开 /dashboard，点击某个含有数据记录的项目的删除按钮，预期确认对话框中显示「将同时删除 N 条数据记录」的警告文本"
+    ],
+    "passes": false
+  },
+  {
+    "id": "036",
+    "category": "ux",
+    "priority": 6,
+    "dependencies": [
+      "031",
+      "032",
+      "034"
+    ],
+    "description": "用户在 Dashboard 项目卡片上通过统一的操作菜单访问重命名、重新构建、删除等管理操作，界面简洁不凌乱",
+    "steps": [
+      "打开 /dashboard，将鼠标悬停在任意项目卡片上，预期右上角出现「⋮」更多操作按钮，点击后展开包含「重命名」「重新构建」「删除」三个选项的下拉菜单"
+    ],
+    "passes": false
+  },
+  {
+    "id": "037",
+    "category": "core",
+    "priority": 1,
+    "dependencies": [],
+    "description": "用户在构建失败时能看到具体的错误原因，并能区分是 QA 校验失败还是系统异常",
+    "steps": [
+      "打开某个构建失败项目的构建页面 /projects/[id]/build，观察 BuildProgress 组件，预期：显示带颜色标识的错误信息区块，QA 失败显示「质量校验未通过：<具体原因>」，系统错误显示「系统错误：<错误描述>」，两类错误使用不同图标和颜色区分"
+    ],
+    "passes": false
+  },
+  {
+    "id": "038",
+    "category": "core",
+    "priority": 2,
+    "dependencies": [
+      "037"
+    ],
+    "description": "用户可以对构建失败的项目一键重新触发完整构建，平台将重置所有功能状态并重新执行 Builder 流程",
+    "steps": [
+      "打开构建失败项目的构建页面 /projects/[id]/build，点击「重新构建」按钮，预期：按钮变为加载态，后端将该项目所有 Feature 的 passes 字段重置为 false，随即重新触发 Builder+QA SSE 流程，BuildProgress 组件恢复初始进度并开始实时滚动输出"
+    ],
+    "passes": false
+  },
+  {
+    "id": "039",
+    "category": "core",
+    "priority": 3,
+    "dependencies": [
+      "038"
+    ],
+    "description": "用户在 Dashboard 项目卡片上能直观看到每个项目当前的构建状态角标",
+    "steps": [
+      "打开 Dashboard 页面 /dashboard，观察项目卡片右上角，预期：构建中的项目显示蓝色「构建中」角标并有动态脉冲动画，已完成的项目显示绿色「已完成」角标，构建失败的项目显示红色「失败」角标，未开始构建的项目不显示角标"
+    ],
+    "passes": false
+  },
+  {
+    "id": "040",
+    "category": "core",
+    "priority": 4,
+    "dependencies": [
+      "037",
+      "038"
+    ],
+    "description": "用户在构建完成后能看到本次构建的总耗时统计",
+    "steps": [
+      "打开一个正在构建的项目页面 /projects/[id]/build，等待构建流程结束，预期：BuildProgress 组件底部出现「构建完成，总耗时 X 分 X 秒」的汇总信息，耗时从用户触发构建或重新构建时开始计算至最后一个 Feature QA 通过时结束"
+    ],
+    "passes": false
+  },
+  {
+    "id": "041",
+    "category": "enhancement",
+    "priority": 5,
+    "dependencies": [
+      "039"
+    ],
+    "description": "用户在 Dashboard 上能看到构建失败的项目卡片高亮提示，并可直接从卡片跳转至错误详情",
+    "steps": [
+      "打开 Dashboard 页面 /dashboard，找到状态为「失败」的项目卡片，预期：卡片边框呈红色高亮，卡片内显示「查看错误」链接，点击后跳转至 /projects/[id]/build 并自动滚动到错误信息区块"
+    ],
+    "passes": false
+  },
+  {
+    "id": "042",
+    "category": "ux",
+    "priority": 6,
+    "dependencies": [
+      "038",
+      "040"
+    ],
+    "description": "用户在触发重新构建前能看到上一次构建的失败摘要和耗时，帮助其决策是否重新构建",
+    "steps": [
+      "打开构建失败项目的构建页面 /projects/[id]/build，预期：「重新构建」按钮上方显示一个摘要卡片，内容包含上次构建失败的功能数量、失败原因分类（QA 失败 N 条 / 系统错误 N 条）以及上次构建耗时，摘要卡片在重新构建开始后自动隐藏"
+    ],
+    "passes": false
+  },
+  {
+    "id": "043",
+    "category": "core",
+    "priority": 1,
+    "dependencies": [],
+    "description": "用户能在工具数据记录页面点击列头对数据按该字段进行升序或降序排序",
+    "steps": "打开 /tools/[toolId]/records 页面，点击任意列头，数据按该列升序排列，再次点击同一列头，数据切换为降序排列",
+    "passes": false
+  },
+  {
+    "id": "044",
+    "category": "core",
+    "priority": 2,
+    "dependencies": [
+      "043"
+    ],
+    "description": "用户能在工具数据记录页面通过关键词输入框在前端实时过滤筛选匹配的数据记录",
+    "steps": "打开 /tools/[toolId]/records 页面，在搜索框输入关键词，记录列表实时只显示包含该关键词的行，清空输入后恢复全部记录",
+    "passes": false
+  },
+  {
+    "id": "045",
+    "category": "core",
+    "priority": 3,
+    "dependencies": [
+      "043"
+    ],
+    "description": "用户能将当前工具的全部数据记录一键导出为 CSV 文件并下载到本地",
+    "steps": "打开 /tools/[toolId]/records 页面，点击「导出 CSV」按钮，浏览器自动下载包含所有字段和记录的 CSV 文件",
+    "passes": false
+  },
+  {
+    "id": "046",
+    "category": "core",
+    "priority": 4,
+    "dependencies": [
+      "043"
+    ],
+    "description": "用户能在工具数据记录页面批量勾选多条记录并一次性将其删除",
+    "steps": "打开 /tools/[toolId]/records 页面，勾选一条或多条记录的复选框，点击「批量删除」按钮，确认后所选记录从列表中移除并从数据库中删除",
+    "passes": false
+  },
+  {
+    "id": "047",
+    "category": "enhancement",
+    "priority": 5,
+    "dependencies": [],
+    "description": "用户能在 Dashboard 的项目卡片上直接看到该工具已收集的数据记录总条数",
+    "steps": "打开 /dashboard 页面，查看任意工具卡片，卡片上显示该工具的数据记录总条数数值，条数为 0 时显示 0",
+    "passes": false
+  },
+  {
+    "id": "048",
+    "category": "core",
+    "priority": 1,
+    "dependencies": [],
+    "description": "用户能在工具页面通过开关切换工具的公开或私有状态",
+    "steps": "打开 /tools/[id] 页面，点击公开/私有切换开关，预期工具可见性状态立即更新并持久化到数据库",
+    "passes": false
+  },
+  {
+    "id": "049",
+    "category": "core",
+    "priority": 2,
+    "dependencies": [
+      "048"
+    ],
+    "description": "用户无需登录即可直接访问公开工具并提交数据",
+    "steps": "在未登录状态下访问 /tools/[id]（该工具为公开状态），填写表单并提交，预期提交成功且数据被记录",
+    "passes": false
+  },
+  {
+    "id": "050",
+    "category": "core",
+    "priority": 3,
+    "dependencies": [
+      "048"
+    ],
+    "description": "用户未登录时访问私有工具会被自动跳转到登录页",
+    "steps": "在未登录状态下访问 /tools/[id]（该工具为私有状态），预期页面自动重定向至 /login 并保留原始 URL 作为回跳参数",
+    "passes": false
+  },
+  {
+    "id": "051",
+    "category": "ux",
+    "priority": 4,
+    "dependencies": [
+      "048"
+    ],
+    "description": "用户能在工具页面直观看到当前工具是公开还是私有的状态标识",
+    "steps": "打开 /tools/[id] 页面，预期页面顶部或标题区域显示「公开」或「私有」徽标图标及文字标识",
+    "passes": false
+  },
+  {
+    "id": "052",
+    "category": "ux",
+    "priority": 5,
+    "dependencies": [
+      "049",
+      "051"
+    ],
+    "description": "用户能在公开工具页面一键复制该工具的分享链接",
+    "steps": "打开公开状态的 /tools/[id] 页面，点击「复制链接」按钮，预期完整分享 URL 被写入剪贴板并显示复制成功提示",
+    "passes": false
   }
 ]
