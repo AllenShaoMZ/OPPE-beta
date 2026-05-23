@@ -130,7 +130,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
   try {
     const message = await anthropic.messages.create({
       model: ANTHROPIC_MODEL,
-      max_tokens: 8192,
+      max_tokens: 4096,
       system: PLANNER_SYSTEM_PROMPT,
       messages: [
         {
