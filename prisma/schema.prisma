@@ -17,6 +17,7 @@ model User {
   anthropicApiKey  String?
   anthropicModel   String?
   anthropicBaseUrl String?
+  aiProviderType   String?
   projects         Project[]
 }
 

@@ -14,7 +14,7 @@ export default async function SettingsPage() {
   const userId = parseInt(session.user.id as string, 10)
   const user = await prisma.user.findUnique({
     where: { id: userId },
-    select: { name: true, email: true, anthropicApiKey: true, anthropicModel: true, anthropicBaseUrl: true },
+    select: { name: true, email: true, anthropicApiKey: true, anthropicModel: true, anthropicBaseUrl: true, aiProviderType: true },
   })
   if (!user) redirect('/login')
 
@@ -41,12 +41,13 @@ export default async function SettingsPage() {
         <section className="bg-white rounded-xl border border-gray-200 shadow-sm p-6">
           <h2 className="text-base font-semibold text-gray-900 mb-2">大模型配置</h2>
           <p className="text-sm text-gray-500 mb-6">
-            配置您自己的 Anthropic API Key，规划和构建功能将使用您的 Key 调用模型。
+            选择 AI 提供商并填写 API Key，规划和构建功能将使用您配置的模型。
           </p>
           <ModelConfigSection
             hasApiKey={!!user.anthropicApiKey}
             initialModel={user.anthropicModel ?? ''}
             initialBaseUrl={user.anthropicBaseUrl ?? ''}
+            initialProviderType={(user.aiProviderType ?? 'anthropic') as 'anthropic' | 'openai'}
           />
         </section>
       </main>

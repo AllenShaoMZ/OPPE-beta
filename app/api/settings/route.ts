@@ -12,7 +12,7 @@ export async function GET() {
   const userId = parseInt(session.user.id as string, 10)
   const user = await prisma.user.findUnique({
     where: { id: userId },
-    select: { name: true, email: true, anthropicApiKey: true, anthropicModel: true, anthropicBaseUrl: true },
+    select: { name: true, email: true, anthropicApiKey: true, anthropicModel: true, anthropicBaseUrl: true, aiProviderType: true },
   })
 
   if (!user) {
@@ -23,8 +23,9 @@ export async function GET() {
     name: user.name,
     email: user.email,
     hasApiKey: !!user.anthropicApiKey,
-    anthropicModel: user.anthropicModel ?? '',
-    anthropicBaseUrl: user.anthropicBaseUrl ?? '',
+    model: user.anthropicModel ?? '',
+    baseUrl: user.anthropicBaseUrl ?? '',
+    providerType: user.aiProviderType ?? 'anthropic',
   })
 }
 
@@ -35,6 +36,7 @@ const patchSchema = z.discriminatedUnion('section', [
   }),
   z.object({
     section: z.literal('model'),
+    aiProviderType: z.string(),
     anthropicApiKey: z.string(),
     anthropicModel: z.string(),
     anthropicBaseUrl: z.string(),
@@ -63,10 +65,11 @@ export async function PATCH(req: NextRequest) {
   }
 
   // section === 'model'
-  const { anthropicApiKey, anthropicModel, anthropicBaseUrl } = parsed.data
+  const { aiProviderType, anthropicApiKey, anthropicModel, anthropicBaseUrl } = parsed.data
   await prisma.user.update({
     where: { id: userId },
     data: {
+      aiProviderType: aiProviderType.trim() || 'anthropic',
       anthropicApiKey: anthropicApiKey.trim() || null,
       anthropicModel: anthropicModel.trim() || null,
       anthropicBaseUrl: anthropicBaseUrl.trim() || null,

@@ -2,7 +2,8 @@ import { NextRequest } from 'next/server'
 import { auth } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { sseEvent } from '@/lib/sse'
-import { createAnthropicClient } from '@/lib/anthropic'
+import { callLLM } from '@/lib/ai'
+import type { ProviderType } from '@/lib/ai'
 import type { ToolSchema } from '@/types'
 
 interface RouteParams {
@@ -68,7 +69,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
   // 检查用户是否已配置 Anthropic API Key
   const userRecord = await prisma.user.findUnique({
     where: { id: userId },
-    select: { anthropicApiKey: true, anthropicModel: true, anthropicBaseUrl: true },
+    select: { anthropicApiKey: true, anthropicModel: true, anthropicBaseUrl: true, aiProviderType: true },
   })
   if (!userRecord?.anthropicApiKey) {
     return new Response(JSON.stringify({ error: '请先在设置中填写 API Key' }), {
@@ -76,11 +77,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
       headers: { 'Content-Type': 'application/json' },
     })
   }
-  const { client: anthropic, model: ANTHROPIC_MODEL } = createAnthropicClient({
-    apiKey: userRecord.anthropicApiKey,
-    model: userRecord.anthropicModel,
-    baseUrl: userRecord.anthropicBaseUrl,
-  })
+  const providerType = (userRecord.aiProviderType ?? 'anthropic') as ProviderType
 
   const project = await prisma.project.findFirst({
     where: { id: projectId, userId },
@@ -185,18 +182,15 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
         try {
           const passedFeatures = features.filter((f) => passedFeatureIds.has(f.id))
           const featuresText = passedFeatures.map((f) => `- ${f.description}`).join('\n')
-          const msg = await anthropic.messages.create({
-            model: ANTHROPIC_MODEL,
-            max_tokens: 2048,
+          const raw = await callLLM({
+            providerType,
+            apiKey: userRecord.anthropicApiKey!,
+            model: userRecord.anthropicModel,
+            baseUrl: userRecord.anthropicBaseUrl,
             system: SCHEMA_BUILDER_PROMPT,
-            messages: [
-              {
-                role: 'user',
-                content: `工具名称：${project.name}\n已实现的功能：\n${featuresText}`,
-              },
-            ],
+            prompt: `工具名称：${project.name}\n已实现的功能：\n${featuresText}`,
+            maxTokens: 2048,
           })
-          const raw = msg.content[0].type === 'text' ? msg.content[0].text : ''
           const clean = raw.replace(/```json\n?/g, '').replace(/```/g, '').trim()
           const parsed = JSON.parse(clean) as ToolSchema
           await prisma.toolSchema.upsert({
