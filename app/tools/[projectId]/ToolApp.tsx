@@ -191,17 +191,22 @@ function RecordList({
   primaryField,
   onDelete,
   onBatchDelete,
+  onEdit,
 }: {
   records: ToolRecord[]
   fields: ToolField[]
   primaryField: string
   onDelete: (id: number) => Promise<void>
   onBatchDelete: (ids: number[]) => Promise<void>
+  onEdit: (id: number, data: Record<string, string>) => Promise<void>
 }) {
   const [sort, setSort] = useState<SortState | null>(null)
   const [search, setSearch] = useState('')
   const [selected, setSelected] = useState<Set<number>>(new Set())
   const [batchDeleting, setBatchDeleting] = useState(false)
+  const [editingId, setEditingId] = useState<number | null>(null)
+  const [editForm, setEditForm] = useState<Record<string, string>>({})
+  const [editSaving, setEditSaving] = useState(false)
 
   function toggleSort(key: string) {
     setSort((prev) =>
@@ -209,6 +214,29 @@ function RecordList({
         ? { key, dir: prev.dir === 'asc' ? 'desc' : 'asc' }
         : { key, dir: 'asc' }
     )
+  }
+
+  function startEdit(record: ToolRecord) {
+    let data: Record<string, string> = {}
+    try { data = JSON.parse(record.data) as Record<string, string> } catch {}
+    setEditForm(data)
+    setEditingId(record.id)
+  }
+
+  function cancelEdit() {
+    setEditingId(null)
+    setEditForm({})
+  }
+
+  async function saveEdit() {
+    if (editingId === null) return
+    setEditSaving(true)
+    try {
+      await onEdit(editingId, editForm)
+      setEditingId(null)
+    } finally {
+      setEditSaving(false)
+    }
   }
 
   // Apply search filter
@@ -371,6 +399,44 @@ function RecordList({
                 {sorted.map((record) => {
                   let data: Record<string, string> = {}
                   try { data = JSON.parse(record.data) } catch {}
+
+                  if (editingId === record.id) {
+                    return (
+                      <tr key={record.id} className="bg-blue-50">
+                        <td className="px-3 py-2" />
+                        {fields.map((f) => (
+                          <td key={f.key} className="px-2 py-2">
+                            <FieldInput
+                              field={f}
+                              value={editForm[f.key] ?? ''}
+                              onChange={(v) => setEditForm((prev) => ({ ...prev, [f.key]: v }))}
+                            />
+                          </td>
+                        ))}
+                        <td className="px-2 py-2 text-xs text-gray-400 whitespace-nowrap">
+                          {new Date(record.createdAt).toLocaleDateString('zh-CN')}
+                        </td>
+                        <td className="px-2 py-2 whitespace-nowrap">
+                          <div className="flex items-center gap-2">
+                            <button
+                              onClick={() => void saveEdit()}
+                              disabled={editSaving}
+                              className="text-xs px-2 py-1 bg-blue-600 text-white rounded hover:bg-blue-700 disabled:opacity-50 transition"
+                            >
+                              {editSaving ? '保存...' : '保存'}
+                            </button>
+                            <button
+                              onClick={cancelEdit}
+                              className="text-xs text-gray-500 hover:text-gray-700 transition"
+                            >
+                              取消
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    )
+                  }
+
                   return (
                     <tr key={record.id} className={`hover:bg-gray-50 transition ${selected.has(record.id) ? 'bg-blue-50' : ''}`}>
                       <td className="px-3 py-3">
@@ -389,13 +455,21 @@ function RecordList({
                       <td className="px-4 py-3 text-xs text-gray-400 whitespace-nowrap">
                         {new Date(record.createdAt).toLocaleDateString('zh-CN')}
                       </td>
-                      <td className="px-4 py-3">
-                        <button
-                          onClick={() => void onDelete(record.id)}
-                          className="text-xs text-red-400 hover:text-red-600 transition"
-                        >
-                          删除
-                        </button>
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <div className="flex items-center gap-2">
+                          <button
+                            onClick={() => startEdit(record)}
+                            className="text-xs text-blue-400 hover:text-blue-600 transition"
+                          >
+                            编辑
+                          </button>
+                          <button
+                            onClick={() => void onDelete(record.id)}
+                            className="text-xs text-red-400 hover:text-red-600 transition"
+                          >
+                            删除
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   )
@@ -432,6 +506,17 @@ export default function ToolApp({ schema, projectId }: ToolAppProps) {
   async function handleAdd(data: Record<string, string>) {
     const res = await fetch(`/api/projects/${projectId}/records`, {
       method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ data }),
+    })
+    if (res.ok) {
+      await fetchRecords()
+    }
+  }
+
+  async function handleEdit(recordId: number, data: Record<string, string>) {
+    const res = await fetch(`/api/projects/${projectId}/records/${recordId}`, {
+      method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ data }),
     })
@@ -485,6 +570,7 @@ export default function ToolApp({ schema, projectId }: ToolAppProps) {
           primaryField={schema.primaryField}
           onDelete={handleDelete}
           onBatchDelete={handleBatchDelete}
+          onEdit={handleEdit}
         />
       )}
     </div>

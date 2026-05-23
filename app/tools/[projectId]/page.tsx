@@ -5,6 +5,7 @@ import CopyLinkButton from './CopyLinkButton'
 import ToolApp from './ToolApp'
 import RebuildButton from './RebuildButton'
 import VisibilityToggle from './VisibilityToggle'
+import RegenerateSchemaButton from './RegenerateSchemaButton'
 import type { ToolSchema } from '@/types'
 
 interface ToolPageProps {
@@ -75,6 +76,7 @@ export default async function ToolPage({ params }: ToolPageProps) {
                     上次构建：{failedCount} 个功能失败
                   </span>
                 )}
+                <RegenerateSchemaButton projectId={projectIdNum} />
                 <RebuildButton projectId={projectIdNum} />
               </>
             )}
