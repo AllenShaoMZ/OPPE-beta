@@ -3,6 +3,7 @@ import { redirect, notFound } from 'next/navigation'
 import { prisma } from '@/lib/prisma'
 import PlannerSection from './components/PlannerSection'
 import BuildHistory from './components/BuildHistory'
+import BuildReport from './components/BuildReport'
 import EditableTitle from './components/EditableTitle'
 
 interface ProjectPageProps {
@@ -73,6 +74,10 @@ export default async function ProjectPage({ params }: ProjectPageProps) {
           features={project.features}
           description={project.description ?? ''}
         />
+
+        {project.status === 'completed' && (
+          <BuildReport projectId={project.id} features={project.features} />
+        )}
 
         {/* Feature 017：构建历史折叠区域 */}
         <BuildHistory buildLogs={project.buildLogs} />

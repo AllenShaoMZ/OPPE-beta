@@ -203,7 +203,7 @@ export default async function BuildPage({ params }: BuildPageProps) {
                     </div>
                     {/* Feature 019：验证失败的功能显示「重试」按钮（仅在 completed 状态下才有意义）*/}
                     {!feature.passes && project.status === 'completed' && (
-                      <RetryButton projectId={projectId} featureDbId={feature.id} />
+                      <RetryButton projectId={projectId} featureId={feature.featureId} />
                     )}
                   </div>
                 </li>

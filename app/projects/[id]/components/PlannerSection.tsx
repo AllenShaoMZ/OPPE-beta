@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Dialog } from '@base-ui/react/dialog'
+import CriteriaEditor from './CriteriaEditor'
 
 interface Feature {
   id: number
@@ -379,37 +380,51 @@ export default function PlannerSection({ projectId, status, features, descriptio
       <div>
         <div className="bg-white rounded-xl border border-gray-200 shadow-sm">
           <div className="px-6 py-4 border-b border-gray-100">
-            <h2 className="text-base font-semibold text-gray-900">
-              功能列表
-              <span className="ml-2 text-sm font-normal text-gray-400">
-                共 {features.length} 条
-              </span>
-            </h2>
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-semibold text-gray-900">
+                功能列表
+                <span className="ml-2 text-sm font-normal text-gray-400">
+                  共 {features.length} 条
+                </span>
+              </h2>
+              <span className="text-xs text-gray-400">点击「编辑验收标准」可调整构建合同</span>
+            </div>
           </div>
           <ul className="divide-y divide-gray-100">
-            {features.map((feature) => (
-              <li key={feature.id} className="px-6 py-4">
-                <div className="flex items-start gap-3">
-                  <span className="shrink-0 w-8 h-8 rounded-full bg-gray-100 flex items-center justify-center text-xs font-semibold text-gray-500">
-                    {feature.priority}
-                  </span>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap mb-1">
-                      <span className="text-xs font-mono text-gray-400">{feature.featureId}</span>
-                      <span
-                        className={`text-xs px-2 py-0.5 rounded-full font-medium ${
-                          categoryColor[feature.category] ?? 'bg-gray-100 text-gray-600'
-                        }`}
-                      >
-                        {categoryLabel[feature.category] ?? feature.category}
-                      </span>
+            {features.map((feature) => {
+              const initialCriteria = (() => {
+                try { return JSON.parse(feature.acceptanceCriteria ?? '[]') as string[] } catch { return [] }
+              })()
+              return (
+                <li key={feature.id} className="px-6 py-4">
+                  <div className="flex items-start gap-3">
+                    <span className="shrink-0 w-8 h-8 rounded-full bg-gray-100 flex items-center justify-center text-xs font-semibold text-gray-500">
+                      {feature.priority}
+                    </span>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap mb-1">
+                        <span className="text-xs font-mono text-gray-400">{feature.featureId}</span>
+                        <span
+                          className={`text-xs px-2 py-0.5 rounded-full font-medium ${
+                            categoryColor[feature.category] ?? 'bg-gray-100 text-gray-600'
+                          }`}
+                        >
+                          {categoryLabel[feature.category] ?? feature.category}
+                        </span>
+                      </div>
+                      <p className="text-sm text-gray-800 leading-relaxed">{feature.description}</p>
+                      <CriteriaEditor
+                        projectId={feature.projectId}
+                        featureId={feature.featureId}
+                        featureDescription={feature.description}
+                        initialCriteria={initialCriteria}
+                        onSaved={() => {}}
+                      />
                     </div>
-                    <p className="text-sm text-gray-800 leading-relaxed">{feature.description}</p>
-                    <AcceptanceCriteriaList raw={feature.acceptanceCriteria} />
                   </div>
-                </div>
-              </li>
-            ))}
+                </li>
+              )
+            })}
           </ul>
         </div>
 
