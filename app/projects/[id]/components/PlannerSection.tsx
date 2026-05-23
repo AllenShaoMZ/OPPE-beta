@@ -66,6 +66,11 @@ export default function PlannerSection({ projectId, status, features, descriptio
   const [buildLoading, setBuildLoading] = useState(false)
   const [buildError, setBuildError] = useState<string | null>(null)
 
+  // 目录选择 Dialog 相关状态
+  const [dirDialogOpen, setDirDialogOpen] = useState(false)
+  const [outputDirectory, setOutputDirectory] = useState('')
+  const [dirError, setDirError] = useState<string | null>(null)
+
   // 重新规划 Dialog 相关状态
   const [replanOpen, setReplanOpen] = useState(false)
   const [replanDesc, setReplanDesc] = useState(description)
@@ -99,18 +104,34 @@ export default function PlannerSection({ projectId, status, features, descriptio
     }
   }
 
-  // 点击「开始构建」，调用 POST /api/projects/[id]/build，成功后跳转到构建页
+  // 点击「开始构建」— 先打开目录选择 Dialog
+  function handleOpenDirDialog() {
+    setOutputDirectory('')
+    setDirError(null)
+    setDirDialogOpen(true)
+  }
+
+  // 确认目录后启动构建
   async function handleStartBuilding() {
+    if (!outputDirectory.trim()) {
+      setDirError('请填写输出目录路径')
+      return
+    }
+
     setBuildLoading(true)
     setBuildError(null)
+    setDirError(null)
 
     try {
       const res = await fetch(`/api/projects/${projectId}/build`, {
         method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ outputDirectory: outputDirectory.trim() }),
       })
 
       if (!res.ok) {
-        throw new Error('启动构建失败，请稍后重试')
+        const data = (await res.json()) as { error?: string }
+        throw new Error(data.error ?? '启动构建失败，请稍后重试')
       }
 
       router.push(`/projects/${projectId}/build`)
@@ -214,9 +235,16 @@ export default function PlannerSection({ projectId, status, features, descriptio
           点击下方按钮，Planner Agent 将根据你的描述生成功能列表
         </p>
         {error && (
-          <p className="text-sm text-red-600 mb-4 bg-red-50 rounded-lg px-4 py-2">
-            {error}
-          </p>
+          <div className="text-sm text-red-600 mb-4 bg-red-50 rounded-lg px-4 py-2 text-left">
+            <p>{error}</p>
+            {(error.toLowerCase().includes('cli') || error.toLowerCase().includes('oauth') || error.toLowerCase().includes('api key')) && (
+              <p className="mt-1 text-red-500">
+                提示：请确认已在{' '}
+                <a href="/settings" className="underline font-medium">设置</a>
+                {' '}中填写正确的 API Key（需从 console.anthropic.com 获取，而非 Claude Code CLI 会话令牌）。
+              </p>
+            )}
+          </div>
         )}
         <button
           onClick={handleStartPlanning}
@@ -449,7 +477,7 @@ export default function PlannerSection({ projectId, status, features, descriptio
             </button>
 
             <button
-              onClick={handleStartBuilding}
+              onClick={handleOpenDirDialog}
               disabled={buildLoading}
               className="px-6 py-3 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-700 disabled:opacity-60 transition-colors"
             >
@@ -457,6 +485,63 @@ export default function PlannerSection({ projectId, status, features, descriptio
             </button>
           </div>
         </div>
+
+        {/* 目录选择 Dialog */}
+        <Dialog.Root open={dirDialogOpen} onOpenChange={setDirDialogOpen}>
+          <Dialog.Portal>
+            <Dialog.Backdrop className="fixed inset-0 bg-black/40 z-40" />
+            <Dialog.Popup className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-full max-w-lg bg-white rounded-xl shadow-xl p-6">
+              <Dialog.Title className="text-lg font-semibold text-gray-900 mb-2">
+                选择输出目录
+              </Dialog.Title>
+              <Dialog.Description className="text-sm text-gray-500 mb-4">
+                Builder 将把生成的代码文件写入此本地目录。目录不存在时会自动创建。
+              </Dialog.Description>
+
+              <label className="block text-xs font-medium text-gray-600 mb-1">
+                本地目录路径
+              </label>
+              <input
+                type="text"
+                value={outputDirectory}
+                onChange={(e) => setOutputDirectory(e.target.value)}
+                placeholder={`例如：C:\\Users\\yourname\\Desktop\\${projectId}-tool`}
+                className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm text-gray-800 font-mono focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+              />
+              <p className="mt-1.5 text-xs text-gray-400">
+                构建完成后 .oppe-build/ 临时目录将自动删除，只保留干净的代码文件。
+              </p>
+
+              {dirError && (
+                <p className="mt-2 text-sm text-red-600 bg-red-50 rounded-lg px-3 py-2">
+                  {dirError}
+                </p>
+              )}
+
+              <div className="mt-4 flex justify-end gap-3">
+                <Dialog.Close
+                  disabled={buildLoading}
+                  className="px-4 py-2 text-sm text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-60 transition-colors"
+                >
+                  取消
+                </Dialog.Close>
+                <button
+                  onClick={handleStartBuilding}
+                  disabled={buildLoading}
+                  className="inline-flex items-center gap-2 px-5 py-2 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-700 disabled:opacity-60 transition-colors"
+                >
+                  {buildLoading && (
+                    <svg className="animate-spin w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24">
+                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+                    </svg>
+                  )}
+                  {buildLoading ? '启动中...' : '确认并开始构建'}
+                </button>
+              </div>
+            </Dialog.Popup>
+          </Dialog.Portal>
+        </Dialog.Root>
 
         {/* 重新规划 Dialog */}
         <Dialog.Root open={replanOpen} onOpenChange={setReplanOpen}>

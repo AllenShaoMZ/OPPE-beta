@@ -1,10 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { auth } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
+import { z } from 'zod'
+import fs from 'fs'
 
 interface RouteParams {
   params: Promise<{ id: string }>
 }
+
+const buildSchema = z.object({
+  outputDirectory: z.string().optional(),
+})
 
 export async function POST(request: NextRequest, { params }: RouteParams) {
   // session 验证
@@ -37,6 +43,20 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     )
   }
 
+  // 解析 body 获取 outputDirectory
+  let outputDirectory: string | undefined
+  try {
+    const body = await request.json() as unknown
+    const parsed = buildSchema.safeParse(body)
+    if (parsed.success && parsed.data.outputDirectory) {
+      outputDirectory = parsed.data.outputDirectory.trim()
+      // 创建目录（如果不存在）
+      fs.mkdirSync(outputDirectory, { recursive: true })
+    }
+  } catch {
+    // body 解析失败或目录创建失败 — 不阻断构建，outputDirectory 留空
+  }
+
   // 获取功能数量，用于 BuildLog 记录
   const featuresCount = await prisma.feature.count({
     where: { projectId },
@@ -46,7 +66,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
   await prisma.$transaction([
     prisma.project.update({
       where: { id: projectId },
-      data: { status: 'building' },
+      data: { status: 'building', ...(outputDirectory ? { outputDirectory } : {}) },
     }),
     prisma.buildLog.create({
       data: {

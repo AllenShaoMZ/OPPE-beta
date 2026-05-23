@@ -6,12 +6,20 @@ import { callLLM } from '@/lib/ai'
 import type { ProviderType } from '@/lib/ai'
 import { BUILDER_SYSTEM_PROMPT, QA_SYSTEM_PROMPT } from '@/lib/prompts'
 import type { ToolSchema, BuilderSelfAssessment } from '@/types'
+import fs from 'fs'
+import path from 'path'
 
 interface RouteParams {
   params: Promise<{ id: string }>
 }
 
+interface GeneratedFile {
+  path: string
+  content: string
+}
+
 interface BuilderOutput {
+  files: GeneratedFile[]
   plan: string
   selfAssessment: BuilderSelfAssessment
 }
@@ -59,30 +67,77 @@ function stripFences(raw: string): string {
   return raw.replace(/^```json\s*/i, '').replace(/^```\s*/i, '').replace(/\s*```$/i, '').trim()
 }
 
-function buildBuilderPrompt(
+// Sanitize a relative file path to prevent path traversal
+function safePath(base: string, rel: string): string | null {
+  const normalized = path.normalize(rel).replace(/\\/g, '/')
+  if (normalized.startsWith('..') || path.isAbsolute(normalized)) return null
+  return path.join(base, normalized)
+}
+
+// Read existing project files (skip .oppe-build/ and hidden dirs)
+function readProjectFiles(dir: string, base = ''): GeneratedFile[] {
+  const result: GeneratedFile[] = []
+  try {
+    const entries = fs.readdirSync(dir, { withFileTypes: true })
+    for (const entry of entries) {
+      if (entry.name.startsWith('.')) continue
+      const rel = base ? `${base}/${entry.name}` : entry.name
+      const full = path.join(dir, entry.name)
+      if (entry.isDirectory()) {
+        result.push(...readProjectFiles(full, rel))
+      } else if (entry.isFile()) {
+        try {
+          const content = fs.readFileSync(full, 'utf-8')
+          result.push({ path: rel, content: content.slice(0, 6000) }) // truncate very large files
+        } catch {
+          // skip unreadable files
+        }
+      }
+    }
+  } catch {
+    // directory doesn't exist yet
+  }
+  return result
+}
+
+function buildCodeBuilderPrompt(
   feature: { description: string; steps: string },
   criteria: string[],
   toolName: string,
+  existingFiles: GeneratedFile[],
   prevQAReason?: string
 ): string {
   const steps = JSON.parse(feature.steps) as string[]
+  const fileContext =
+    existingFiles.length > 0
+      ? [
+          '当前已有文件：',
+          ...existingFiles.map((f) => `--- ${f.path} ---\n${f.content}`),
+        ]
+      : ['当前还没有任何文件（这是第一个功能，请生成完整的初始 index.html）']
+
   return [
     `工具名称：${toolName}`,
     ``,
-    `功能描述：${feature.description}`,
+    `本次需实现的功能：${feature.description}`,
     ``,
     `操作步骤：`,
     ...steps.map((s, i) => `${i + 1}. ${s}`),
     ``,
     `验收标准：`,
     ...criteria.map((c, i) => `${i + 1}. ${c}`),
-    ...(prevQAReason ? [``, `上次 QA 失败原因（本次需针对性改进）：`, prevQAReason] : []),
+    ``,
+    ...fileContext,
+    ...(prevQAReason
+      ? [``, `上次 QA 失败原因（本次必须针对性修复）：`, prevQAReason]
+      : []),
   ].join('\n')
 }
 
-function buildQAPrompt(
+function buildCodeQAPrompt(
   feature: { description: string },
   criteria: string[],
+  generatedFiles: GeneratedFile[],
   builderPlan: string
 ): string {
   return [
@@ -91,8 +146,10 @@ function buildQAPrompt(
     `验收标准：`,
     ...criteria.map((c, i) => `${i + 1}. ${c}`),
     ``,
-    `Builder 的实现方案：`,
-    builderPlan,
+    `Builder 的实现说明：${builderPlan}`,
+    ``,
+    `Builder 生成/修改的文件内容：`,
+    ...generatedFiles.map((f) => `--- ${f.path} ---\n${f.content}`),
   ].join('\n')
 }
 
@@ -152,6 +209,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
   }
 
   const features = project.features
+  const outputDir = (project as { outputDirectory?: string | null }).outputDirectory ?? null
   const passedFeatureIds = new Set<number>()
   const MAX_ROUNDS = 3
 
@@ -162,6 +220,15 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
       }
 
       try {
+        // 若有输出目录，准备 .oppe-build 子目录
+        let buildArtifactDir: string | null = null
+        if (outputDir) {
+          buildArtifactDir = path.join(outputDir, '.oppe-build')
+          fs.mkdirSync(buildArtifactDir, { recursive: true })
+        }
+
+        let progressLog = ''
+
         for (const feature of features) {
           const criteria = JSON.parse(feature.acceptanceCriteria ?? '[]') as string[]
           let prevQAReason = ''
@@ -172,6 +239,9 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
             // ── Builder ────────────────────────────────────────────────
             push(sseEvent({ type: 'builder_start', feature_id: feature.featureId, description: feature.description, round }))
 
+            // Read existing files from outputDir to give Builder context
+            const existingFiles = outputDir ? readProjectFiles(outputDir) : []
+
             let builderOutput: BuilderOutput
             try {
               const raw = await callLLM({
@@ -180,14 +250,47 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
                 model: userRecord.anthropicModel,
                 baseUrl: userRecord.anthropicBaseUrl,
                 system: BUILDER_SYSTEM_PROMPT,
-                prompt: buildBuilderPrompt(feature, criteria, project.name, prevQAReason || undefined),
-                maxTokens: 1024,
+                prompt: buildCodeBuilderPrompt(feature, criteria, project.name, existingFiles, prevQAReason || undefined),
+                maxTokens: 4096,
               })
               builderOutput = JSON.parse(stripFences(raw)) as BuilderOutput
+              if (!Array.isArray(builderOutput.files)) {
+                builderOutput.files = []
+              }
             } catch {
               builderOutput = {
+                files: [],
                 plan: '实现方案解析失败，将使用默认方案继续',
                 selfAssessment: { criteria_results: [], notes: '' },
+              }
+            }
+
+            // Write generated files to disk
+            const writtenFiles: GeneratedFile[] = []
+            if (outputDir && builderOutput.files.length > 0) {
+              for (const file of builderOutput.files) {
+                const dest = safePath(outputDir, file.path)
+                if (!dest) continue
+                try {
+                  fs.mkdirSync(path.dirname(dest), { recursive: true })
+                  fs.writeFileSync(dest, file.content, 'utf-8')
+                  writtenFiles.push(file)
+                  push(sseEvent({ type: 'file_write', feature_id: feature.featureId, path: file.path }))
+                } catch {
+                  // skip unwritable files
+                }
+              }
+              // Save builder report to artifact dir
+              if (buildArtifactDir) {
+                try {
+                  fs.writeFileSync(
+                    path.join(buildArtifactDir, `${feature.featureId}-r${round}-builder.json`),
+                    JSON.stringify(builderOutput, null, 2),
+                    'utf-8'
+                  )
+                } catch {
+                  // non-critical
+                }
               }
             }
 
@@ -202,6 +305,9 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
             // ── QA ──────────────────────────────────────────────────────
             push(sseEvent({ type: 'qa_start', feature_id: feature.featureId, description: feature.description, round }))
 
+            // QA evaluates actual generated code
+            const qaFiles = writtenFiles.length > 0 ? writtenFiles : (outputDir ? readProjectFiles(outputDir) : [])
+
             let qaOutput: QAOutput
             try {
               const raw = await callLLM({
@@ -210,7 +316,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
                 model: userRecord.anthropicModel,
                 baseUrl: userRecord.anthropicBaseUrl,
                 system: QA_SYSTEM_PROMPT,
-                prompt: buildQAPrompt(feature, criteria, builderOutput.plan),
+                prompt: buildCodeQAPrompt(feature, criteria, qaFiles, builderOutput.plan),
                 maxTokens: 1024,
               })
               qaOutput = JSON.parse(stripFences(raw)) as QAOutput
@@ -223,12 +329,25 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
               }
             }
 
+            // Save QA report to artifact dir
+            if (buildArtifactDir) {
+              try {
+                fs.writeFileSync(
+                  path.join(buildArtifactDir, `${feature.featureId}-r${round}-qa.json`),
+                  JSON.stringify(qaOutput, null, 2),
+                  'utf-8'
+                )
+              } catch {
+                // non-critical
+              }
+            }
+
             finalBuilderOutput = builderOutput
             finalQAOutput = qaOutput
 
             if (qaOutput.passes) break
 
-            // QA 未通过且还有剩余轮次 → 发送重试事件
+            // QA 未通过且还有剩余轮次
             if (round < MAX_ROUNDS) {
               prevQAReason = qaOutput.reason
               push(sseEvent({
@@ -241,7 +360,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
             }
           }
 
-          // 保存最终结果
+          // Save final results to DB
           const passes = finalQAOutput!.passes
           await prisma.feature.update({
             where: { id: feature.id },
@@ -252,6 +371,24 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
             },
           })
           if (passes) passedFeatureIds.add(feature.id)
+
+          // Append to progress.txt in artifact dir
+          if (buildArtifactDir) {
+            try {
+              const sc = finalQAOutput!.scores
+              const scoreSummary = `functional=${sc.functional}, data=${sc.data_correctness}, ux=${sc.ux}, visual=${sc.visual}`
+              const statusIcon = passes ? '✅' : '❌'
+              progressLog += `[${feature.featureId}] ${feature.description}\n`
+              progressLog += `状态: ${statusIcon} ${passes ? '通过' : '失败'} | QA 分数: ${scoreSummary}\n`
+              if (!passes && finalQAOutput!.reason) {
+                progressLog += `失败原因: ${finalQAOutput!.reason}\n`
+              }
+              progressLog += '\n'
+              fs.writeFileSync(path.join(buildArtifactDir, 'progress.txt'), progressLog, 'utf-8')
+            } catch {
+              // non-critical
+            }
+          }
 
           push(sseEvent({
             type: 'qa_result',
@@ -284,7 +421,19 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
           })
         }
 
-        // 后台生成 ToolSchema
+        // 清理 .oppe-build/ 目录
+        if (buildArtifactDir) {
+          try {
+            const artifactEntries = fs.readdirSync(buildArtifactDir)
+            const removed = artifactEntries.length
+            fs.rmSync(buildArtifactDir, { recursive: true, force: true })
+            push(sseEvent({ type: 'file_cleanup', output_directory: outputDir!, removed }))
+          } catch {
+            // non-critical
+          }
+        }
+
+        // 后台生成 ToolSchema（保留，用于 OPPE 内置工具渲染器）
         try {
           const passedFeatures = features.filter((f) => passedFeatureIds.has(f.id))
           const featuresText = passedFeatures.map((f) => `- ${f.description}`).join('\n')

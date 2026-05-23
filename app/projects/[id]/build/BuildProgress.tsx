@@ -6,6 +6,7 @@ import type { SSEMessage, BuilderSelfAssessment } from '@/types'
 interface BuildProgressProps {
   projectId: number
   totalFeatures: number
+  outputDirectory?: string | null
 }
 
 type QAStatus = 'pending' | 'building' | 'qa_checking' | 'retrying' | 'passed' | 'failed'
@@ -17,7 +18,7 @@ interface QAScores {
   visual: number
 }
 
-export default function BuildProgress({ projectId, totalFeatures }: BuildProgressProps) {
+export default function BuildProgress({ projectId, totalFeatures, outputDirectory }: BuildProgressProps) {
   const [messages, setMessages] = useState<string[]>([])
   const [done, setDone] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -33,6 +34,8 @@ export default function BuildProgress({ projectId, totalFeatures }: BuildProgres
   const [qaScores, setQaScores] = useState<Record<string, QAScores>>({})
   const [retryRoundMap, setRetryRoundMap] = useState<Record<string, number>>({})
   const [elapsedSec, setElapsedSec] = useState<number | null>(null)
+  const [outputFiles, setOutputFiles] = useState<string[]>([])
+  const [cleanupDone, setCleanupDone] = useState(false)
   const startTimeRef = useRef<number>(0)
 
   useEffect(() => {
@@ -96,6 +99,10 @@ export default function BuildProgress({ projectId, totalFeatures }: BuildProgres
           setElapsedSec(Math.round((Date.now() - startTimeRef.current) / 1000))
           setDone(true)
           es.close()
+        } else if (data.type === 'file_write') {
+          setOutputFiles((prev) => prev.includes(data.path) ? prev : [...prev, data.path])
+        } else if (data.type === 'file_cleanup') {
+          setCleanupDone(true)
         } else if (data.type === 'error') {
           setError(data.message)
           es.close()
@@ -318,6 +325,39 @@ export default function BuildProgress({ projectId, totalFeatures }: BuildProgres
             共构建 {total} 个功能，{failedCount > 0 ? `${passedCount} 个通过验证，${failedCount} 个失败` : '全部验证通过'}
             {elapsedSec !== null && <span className="ml-2 text-green-500">· 构建耗时 {elapsedSec} 秒</span>}
           </p>
+
+          {/* 输出目录信息 */}
+          {outputDirectory && (
+            <div className="ml-7 mb-3 p-3 bg-white rounded-lg border border-green-200">
+              <div className="flex items-start gap-2">
+                <svg className="w-4 h-4 text-gray-500 shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V7z" />
+                </svg>
+                <div className="min-w-0">
+                  <p className="text-xs font-medium text-gray-600 mb-1">输出目录</p>
+                  <p className="text-xs font-mono text-gray-800 break-all">{outputDirectory}</p>
+                  {outputFiles.length > 0 && (
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {outputFiles.map((f) => (
+                        <span key={f} className="text-xs font-mono px-2 py-0.5 bg-gray-100 text-gray-600 rounded">
+                          {f}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  {cleanupDone && (
+                    <p className="mt-2 text-xs text-green-600 flex items-center gap-1">
+                      <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                      </svg>
+                      构建产物已清理，项目目录干净
+                    </p>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
           <a
             href={`/tools/${projectId}`}
             className="ml-7 inline-flex items-center gap-1.5 px-4 py-2 bg-green-600 text-white text-sm font-medium rounded-lg hover:bg-green-700 transition-colors"

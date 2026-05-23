@@ -214,7 +214,11 @@ export default async function BuildPage({ params }: BuildPageProps) {
 
         {/* SSE 实时进度（仅 building 状态时渲染） */}
         {project.status === 'building' && (
-          <BuildProgress projectId={projectId} totalFeatures={project.features.length} />
+          <BuildProgress
+            projectId={projectId}
+            totalFeatures={project.features.length}
+            outputDirectory={(project as { outputDirectory?: string | null }).outputDirectory}
+          />
         )}
 
         {/* 工具已就绪（构建完成后显示） */}
