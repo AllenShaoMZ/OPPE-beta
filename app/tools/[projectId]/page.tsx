@@ -2,6 +2,8 @@ import { auth } from '@/lib/auth'
 import { redirect, notFound } from 'next/navigation'
 import { prisma } from '@/lib/prisma'
 import CopyLinkButton from './CopyLinkButton'
+import ToolApp from './ToolApp'
+import type { ToolSchema } from '@/types'
 
 interface ToolPageProps {
   params: Promise<{ projectId: string }>
@@ -27,11 +29,17 @@ export default async function ToolPage({ params }: ToolPageProps) {
         where: { passes: true },
         orderBy: { priority: 'asc' },
       },
+      toolSchema: true,
     },
   })
 
   if (!project) {
     notFound()
+  }
+
+  let parsedSchema: ToolSchema | null = null
+  if (project.toolSchema) {
+    try { parsedSchema = JSON.parse(project.toolSchema.schema) as ToolSchema } catch {}
   }
 
   return (
@@ -60,9 +68,16 @@ export default async function ToolPage({ params }: ToolPageProps) {
                 <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-700">
                   已就绪
                 </span>
+                {parsedSchema && (
+                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-700">
+                    工具已就绪
+                  </span>
+                )}
               </div>
-              <h1 className="text-xl font-bold text-gray-900 mb-2">{project.name}</h1>
-              {project.description && (
+              <h1 className="text-xl font-bold text-gray-900 mb-2">
+                {parsedSchema?.title ?? project.name}
+              </h1>
+              {project.description && !parsedSchema && (
                 <p className="text-sm text-gray-600">{project.description}</p>
               )}
               <p className="text-xs text-gray-400 mt-2">
@@ -72,47 +87,63 @@ export default async function ToolPage({ params }: ToolPageProps) {
           </div>
         </div>
 
-        {/* 功能列表 */}
-        <div className="bg-white rounded-xl border border-gray-200 shadow-sm">
-          <div className="px-6 py-4 border-b border-gray-100">
-            <h2 className="text-base font-semibold text-gray-900">
-              已实现的功能
-              <span className="ml-2 text-sm font-normal text-gray-400">
-                共 {project.features.length} 项
-              </span>
-            </h2>
-          </div>
-          {project.features.length === 0 ? (
-            <div className="px-6 py-8 text-center text-sm text-gray-400">
-              暂无已验证的功能
+        {/* 主内容区：动态工具界面 or 降级功能列表 */}
+        {parsedSchema ? (
+          <ToolApp schema={parsedSchema} projectId={projectIdNum} />
+        ) : (
+          <>
+            {/* 工具界面生成中提示 */}
+            <div className="flex items-center gap-3 px-4 py-3 mb-4 bg-yellow-50 border border-yellow-100 rounded-xl text-sm text-yellow-800">
+              <svg className="w-4 h-4 text-yellow-500 shrink-0 animate-spin" fill="none" viewBox="0 0 24 24">
+                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+              </svg>
+              工具界面生成中，请稍后刷新页面
             </div>
-          ) : (
-            <ul className="divide-y divide-gray-100">
-              {project.features.map((feature, index) => (
-                <li key={feature.id} className="px-6 py-4">
-                  <div className="flex items-start gap-3">
-                    <span className="shrink-0 w-6 h-6 rounded-full bg-green-100 flex items-center justify-center text-xs font-semibold text-green-700">
-                      {index + 1}
-                    </span>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm text-gray-800 leading-relaxed">
-                        {feature.description}
-                      </p>
-                      {feature.featureId && (
-                        <span className="text-xs font-mono text-gray-400 mt-0.5 block">
-                          {feature.featureId}
+
+            {/* 功能列表（降级展示） */}
+            <div className="bg-white rounded-xl border border-gray-200 shadow-sm">
+              <div className="px-6 py-4 border-b border-gray-100">
+                <h2 className="text-base font-semibold text-gray-900">
+                  已实现的功能
+                  <span className="ml-2 text-sm font-normal text-gray-400">
+                    共 {project.features.length} 项
+                  </span>
+                </h2>
+              </div>
+              {project.features.length === 0 ? (
+                <div className="px-6 py-8 text-center text-sm text-gray-400">
+                  暂无已验证的功能
+                </div>
+              ) : (
+                <ul className="divide-y divide-gray-100">
+                  {project.features.map((feature, index) => (
+                    <li key={feature.id} className="px-6 py-4">
+                      <div className="flex items-start gap-3">
+                        <span className="shrink-0 w-6 h-6 rounded-full bg-green-100 flex items-center justify-center text-xs font-semibold text-green-700">
+                          {index + 1}
                         </span>
-                      )}
-                    </div>
-                    <span className="shrink-0 text-xs px-2 py-0.5 rounded-full font-medium bg-green-100 text-green-700">
-                      已验证 ✓
-                    </span>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
+                        <div className="flex-1 min-w-0">
+                          <p className="text-sm text-gray-800 leading-relaxed">
+                            {feature.description}
+                          </p>
+                          {feature.featureId && (
+                            <span className="text-xs font-mono text-gray-400 mt-0.5 block">
+                              {feature.featureId}
+                            </span>
+                          )}
+                        </div>
+                        <span className="shrink-0 text-xs px-2 py-0.5 rounded-full font-medium bg-green-100 text-green-700">
+                          已验证 ✓
+                        </span>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </>
+        )}
       </main>
     </div>
   )

@@ -1,0 +1,319 @@
+'use client'
+
+import { useEffect, useState, useCallback } from 'react'
+import type { ToolSchema, ToolField, StatConfig } from '@/types'
+
+interface ToolRecord {
+  id: number
+  data: string
+  createdAt: string
+}
+
+interface ToolAppProps {
+  schema: ToolSchema
+  projectId: number
+}
+
+function buildEmptyForm(fields: ToolField[]): Record<string, string> {
+  const init: Record<string, string> = {}
+  for (const f of fields) {
+    if (f.type === 'select' && f.options?.[0]) {
+      init[f.key] = f.options[0].value
+    } else {
+      init[f.key] = ''
+    }
+  }
+  return init
+}
+
+function StatBar({ stats, records }: { stats: StatConfig[]; records: ToolRecord[] }) {
+  const parsedRecords = records.map((r) => {
+    try { return JSON.parse(r.data) as Record<string, string> } catch { return {} }
+  })
+
+  return (
+    <div className="flex flex-wrap gap-3 mb-6">
+      {stats.map((stat, i) => {
+        let value: number
+        if (stat.type === 'count') {
+          value = records.length
+        } else {
+          value = parsedRecords.reduce((acc, row) => {
+            const v = parseFloat(row[stat.fieldKey ?? ''] ?? '0')
+            return acc + (isNaN(v) ? 0 : v)
+          }, 0)
+        }
+        return (
+          <div key={i} className="flex-1 min-w-[120px] bg-white rounded-xl border border-gray-200 shadow-sm px-5 py-4">
+            <p className="text-xs text-gray-500 mb-1">{stat.label}</p>
+            <p className="text-2xl font-bold text-gray-900">{stat.type === 'sum' ? value.toLocaleString('zh-CN') : value}</p>
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+function FieldInput({
+  field,
+  value,
+  onChange,
+}: {
+  field: ToolField
+  value: string
+  onChange: (v: string) => void
+}) {
+  const base =
+    'w-full rounded-lg border border-gray-200 px-3 py-2 text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-blue-400 focus:border-transparent transition'
+
+  if (field.type === 'select') {
+    return (
+      <select className={base} value={value} onChange={(e) => onChange(e.target.value)} required={field.required}>
+        {field.options?.map((opt) => (
+          <option key={opt.value} value={opt.value}>
+            {opt.label}
+          </option>
+        ))}
+      </select>
+    )
+  }
+
+  if (field.type === 'textarea') {
+    return (
+      <textarea
+        className={`${base} resize-none`}
+        rows={3}
+        value={value}
+        placeholder={field.placeholder}
+        required={field.required}
+        onChange={(e) => onChange(e.target.value)}
+      />
+    )
+  }
+
+  const typeMap: Record<string, string> = {
+    text: 'text',
+    number: 'number',
+    date: 'date',
+    datetime: 'datetime-local',
+  }
+
+  return (
+    <div className="flex items-center gap-2">
+      <input
+        className={base}
+        type={typeMap[field.type] ?? 'text'}
+        value={value}
+        placeholder={field.placeholder}
+        required={field.required}
+        onChange={(e) => onChange(e.target.value)}
+      />
+      {field.type === 'number' && field.unit && (
+        <span className="text-sm text-gray-500 shrink-0">{field.unit}</span>
+      )}
+    </div>
+  )
+}
+
+function RecordForm({
+  fields,
+  onAdd,
+}: {
+  fields: ToolField[]
+  onAdd: (data: Record<string, string>) => Promise<void>
+}) {
+  const [form, setForm] = useState(() => buildEmptyForm(fields))
+  const [submitting, setSubmitting] = useState(false)
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault()
+    setSubmitting(true)
+    try {
+      await onAdd(form)
+      setForm(buildEmptyForm(fields))
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="bg-white rounded-xl border border-gray-200 shadow-sm p-5 mb-6">
+      <h3 className="text-sm font-semibold text-gray-700 mb-4">新增记录</h3>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        {fields.map((f) => (
+          <div key={f.key} className={f.type === 'textarea' ? 'sm:col-span-2' : ''}>
+            <label className="block text-xs font-medium text-gray-600 mb-1">
+              {f.label}
+              {f.required && <span className="text-red-400 ml-0.5">*</span>}
+            </label>
+            <FieldInput
+              field={f}
+              value={form[f.key] ?? ''}
+              onChange={(v) => setForm((prev) => ({ ...prev, [f.key]: v }))}
+            />
+          </div>
+        ))}
+      </div>
+      <button
+        type="submit"
+        disabled={submitting}
+        className="mt-4 px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-medium hover:bg-blue-700 disabled:opacity-60 transition"
+      >
+        {submitting ? '提交中...' : '添加记录'}
+      </button>
+    </form>
+  )
+}
+
+function RecordList({
+  records,
+  fields,
+  primaryField,
+  onDelete,
+}: {
+  records: ToolRecord[]
+  fields: ToolField[]
+  primaryField: string
+  onDelete: (id: number) => Promise<void>
+}) {
+  function formatValue(field: ToolField, raw: string): string {
+    if (!raw) return '—'
+    if (field.type === 'datetime') {
+      try { return new Date(raw).toLocaleString('zh-CN') } catch { return raw }
+    }
+    if (field.type === 'date') {
+      try { return new Date(raw).toLocaleDateString('zh-CN') } catch { return raw }
+    }
+    if (field.type === 'select') {
+      return field.options?.find((o) => o.value === raw)?.label ?? raw
+    }
+    if (field.type === 'number' && field.unit) {
+      return `${raw} ${field.unit}`
+    }
+    return raw
+  }
+
+  if (records.length === 0) {
+    return (
+      <div className="bg-white rounded-xl border border-gray-200 shadow-sm px-6 py-10 text-center text-sm text-gray-400">
+        还没有记录，填写上方表单添加第一条吧
+      </div>
+    )
+  }
+
+  return (
+    <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="border-b border-gray-100 bg-gray-50">
+              {fields.map((f) => (
+                <th key={f.key} className="px-4 py-3 text-left text-xs font-semibold text-gray-500 whitespace-nowrap">
+                  {f.label}
+                </th>
+              ))}
+              <th className="px-4 py-3 text-left text-xs font-semibold text-gray-500 whitespace-nowrap">创建时间</th>
+              <th className="px-4 py-3 w-16" />
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-gray-50">
+            {records.map((record) => {
+              let data: Record<string, string> = {}
+              try { data = JSON.parse(record.data) } catch {}
+              return (
+                <tr key={record.id} className="hover:bg-gray-50 transition">
+                  {fields.map((f) => (
+                    <td key={f.key} className={`px-4 py-3 text-gray-700 ${f.key === primaryField ? 'font-medium' : ''}`}>
+                      {formatValue(f, data[f.key] ?? '')}
+                    </td>
+                  ))}
+                  <td className="px-4 py-3 text-xs text-gray-400 whitespace-nowrap">
+                    {new Date(record.createdAt).toLocaleDateString('zh-CN')}
+                  </td>
+                  <td className="px-4 py-3">
+                    <button
+                      onClick={() => onDelete(record.id)}
+                      className="text-xs text-red-400 hover:text-red-600 transition"
+                    >
+                      删除
+                    </button>
+                  </td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  )
+}
+
+export default function ToolApp({ schema, projectId }: ToolAppProps) {
+  const [records, setRecords] = useState<ToolRecord[]>([])
+  const [loading, setLoading] = useState(true)
+
+  const fetchRecords = useCallback(async () => {
+    try {
+      const res = await fetch(`/api/projects/${projectId}/records`)
+      if (res.ok) {
+        const json = await res.json() as { records: ToolRecord[] }
+        setRecords(json.records)
+      }
+    } finally {
+      setLoading(false)
+    }
+  }, [projectId])
+
+  useEffect(() => {
+    void fetchRecords()
+  }, [fetchRecords])
+
+  async function handleAdd(data: Record<string, string>) {
+    const res = await fetch(`/api/projects/${projectId}/records`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ data }),
+    })
+    if (res.ok) {
+      await fetchRecords()
+    }
+  }
+
+  async function handleDelete(recordId: number) {
+    const res = await fetch(`/api/projects/${projectId}/records/${recordId}`, {
+      method: 'DELETE',
+    })
+    if (res.ok) {
+      setRecords((prev) => prev.filter((r) => r.id !== recordId))
+    }
+  }
+
+  return (
+    <div>
+      {/* 工具说明 */}
+      <div className="mb-4">
+        <p className="text-sm text-gray-500">{schema.description}</p>
+      </div>
+
+      {/* 统计栏 */}
+      {schema.stats.length > 0 && (
+        <StatBar stats={schema.stats} records={records} />
+      )}
+
+      {/* 新增表单 */}
+      <RecordForm fields={schema.fields} onAdd={handleAdd} />
+
+      {/* 记录列表 */}
+      {loading ? (
+        <div className="text-center py-8 text-sm text-gray-400">加载中...</div>
+      ) : (
+        <RecordList
+          records={records}
+          fields={schema.fields}
+          primaryField={schema.primaryField}
+          onDelete={handleDelete}
+        />
+      )}
+    </div>
+  )
+}

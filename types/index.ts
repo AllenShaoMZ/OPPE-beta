@@ -32,6 +32,32 @@ export interface BuilderSelfAssessment {
   notes: string
 }
 
+export type FieldType = 'text' | 'number' | 'date' | 'datetime' | 'select' | 'textarea'
+
+export interface ToolField {
+  key: string
+  label: string
+  type: FieldType
+  required: boolean
+  placeholder?: string
+  options?: { value: string; label: string }[]
+  unit?: string
+}
+
+export interface StatConfig {
+  type: 'count' | 'sum'
+  fieldKey?: string
+  label: string
+}
+
+export interface ToolSchema {
+  title: string
+  description: string
+  primaryField: string
+  fields: ToolField[]
+  stats: StatConfig[]
+}
+
 export type SSEMessage =
   | { type: 'progress'; message: string }
   | { type: 'done'; feature_id: string }

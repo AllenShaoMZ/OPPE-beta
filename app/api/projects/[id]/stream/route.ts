@@ -2,12 +2,39 @@ import { NextRequest } from 'next/server'
 import { auth } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { sseEvent } from '@/lib/sse'
+import { anthropic, ANTHROPIC_MODEL } from '@/lib/anthropic'
+import type { ToolSchema } from '@/types'
 
 interface RouteParams {
   params: Promise<{ id: string }>
 }
 
 const SIMULATE_RANDOM_FAILURES = process.env.SIMULATE_RANDOM_FAILURES === 'true'
+
+const SCHEMA_BUILDER_PROMPT = `你是一个数据建模专家。用户会给你一个工具名称和已实现的功能列表，你需要为该工具设计一个数据录入 Schema。
+
+规则：
+1. 只输出 JSON，不含任何 markdown 代码块标记或额外文字
+2. fields 数量 3-6 个，类型只能是：text / number / date / datetime / select / textarea
+3. number 类型必须加 unit 字段（如 "元" "ml" "kg" "分钟"）
+4. select 类型必须加 options 数组（每个含 value 和 label）
+5. stats 必须包含一个 count 类型，以及所有 number 字段各对应一个 sum 类型
+6. primaryField 指向最能识别一条记录的字段 key（通常是名称/标题类字段）
+7. 所有 label、placeholder、options.label 使用中文
+
+输出格式：
+{
+  "title": "工具中文名称",
+  "description": "一句话描述这个工具用来记录什么",
+  "primaryField": "某个字段的 key",
+  "fields": [
+    { "key": "name", "label": "名称", "type": "text", "required": true, "placeholder": "请输入名称" }
+  ],
+  "stats": [
+    { "type": "count", "label": "记录总数" },
+    { "type": "sum", "fieldKey": "amount", "label": "总金额" }
+  ]
+}`
 const QA_FAIL_MESSAGES = [
   '功能实现不完整：缺少数据持久化逻辑，记录未能保存至数据库',
   '界面验证缺失：未处理空值输入边界情况，可能导致运行时错误',
@@ -67,6 +94,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
   }
 
   const features = project.features
+  const passedFeatureIds = new Set<number>()
 
   // 创建 ReadableStream 推送 SSE 进度
   const stream = new ReadableStream({
@@ -103,6 +131,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
 
           // 6. 更新数据库 Feature.passes = true（仅验证通过时）
           if (passes) {
+            passedFeatureIds.add(feature.id)
             await prisma.feature.update({
               where: { id: feature.id },
               data: { passes: true },
@@ -132,6 +161,33 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
               notes: `构建完成，共验证 ${features.length} 个功能`,
             },
           })
+        }
+
+        // 在后台静默生成 ToolSchema（失败不阻断构建流程）
+        try {
+          const passedFeatures = features.filter((f) => passedFeatureIds.has(f.id))
+          const featuresText = passedFeatures.map((f) => `- ${f.description}`).join('\n')
+          const msg = await anthropic.messages.create({
+            model: ANTHROPIC_MODEL,
+            max_tokens: 2048,
+            system: SCHEMA_BUILDER_PROMPT,
+            messages: [
+              {
+                role: 'user',
+                content: `工具名称：${project.name}\n已实现的功能：\n${featuresText}`,
+              },
+            ],
+          })
+          const raw = msg.content[0].type === 'text' ? msg.content[0].text : ''
+          const clean = raw.replace(/```json\n?/g, '').replace(/```/g, '').trim()
+          const parsed = JSON.parse(clean) as ToolSchema
+          await prisma.toolSchema.upsert({
+            where: { projectId },
+            create: { projectId, schema: JSON.stringify(parsed) },
+            update: { schema: JSON.stringify(parsed) },
+          })
+        } catch {
+          // schema 生成失败不阻断构建流程
         }
       } catch (err) {
         // 推送错误消息
