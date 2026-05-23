@@ -49,6 +49,9 @@ model Feature {
   description String
   steps       String   @default("[]")
   passes      Boolean  @default(false)
+  acceptanceCriteria String?
+  buildReport        String?
+  qaReport           String?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 

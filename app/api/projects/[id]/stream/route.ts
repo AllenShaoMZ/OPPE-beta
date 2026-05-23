@@ -4,13 +4,31 @@ import { prisma } from '@/lib/prisma'
 import { sseEvent } from '@/lib/sse'
 import { callLLM } from '@/lib/ai'
 import type { ProviderType } from '@/lib/ai'
-import type { ToolSchema } from '@/types'
+import { BUILDER_SYSTEM_PROMPT, QA_SYSTEM_PROMPT } from '@/lib/prompts'
+import type { ToolSchema, BuilderSelfAssessment } from '@/types'
 
 interface RouteParams {
   params: Promise<{ id: string }>
 }
 
-const SIMULATE_RANDOM_FAILURES = process.env.SIMULATE_RANDOM_FAILURES === 'true'
+interface BuilderOutput {
+  plan: string
+  selfAssessment: BuilderSelfAssessment
+}
+
+interface QAScores {
+  functional: number
+  data_correctness: number
+  ux: number
+  visual: number
+}
+
+interface QAOutput {
+  criteria_results: Array<{ criterion: string; result: string; reason: string }>
+  scores: QAScores
+  passes: boolean
+  reason: string
+}
 
 const SCHEMA_BUILDER_PROMPT = `你是一个数据建模专家。用户会给你一个工具名称和已实现的功能列表，你需要为该工具设计一个数据录入 Schema。
 
@@ -36,16 +54,47 @@ const SCHEMA_BUILDER_PROMPT = `你是一个数据建模专家。用户会给你�
     { "type": "sum", "fieldKey": "amount", "label": "总金额" }
   ]
 }`
-const QA_FAIL_MESSAGES = [
-  '功能实现不完整：缺少数据持久化逻辑，记录未能保存至数据库',
-  '界面验证缺失：未处理空值输入边界情况，可能导致运行时错误',
-  '接口响应格式不符合预期：缺少必要的 id 字段',
-  '业务逻辑错误：状态转换条件判断有误，导致流程卡死',
-  '性能问题：列表渲染未做分页处理，数据量大时页面卡顿',
-]
+
+function stripFences(raw: string): string {
+  return raw.replace(/^```json\s*/i, '').replace(/^```\s*/i, '').replace(/\s*```$/i, '').trim()
+}
+
+function buildBuilderPrompt(
+  feature: { description: string; steps: string },
+  criteria: string[],
+  toolName: string
+): string {
+  const steps = JSON.parse(feature.steps) as string[]
+  return [
+    `工具名称：${toolName}`,
+    ``,
+    `功能描述：${feature.description}`,
+    ``,
+    `操作步骤：`,
+    ...steps.map((s, i) => `${i + 1}. ${s}`),
+    ``,
+    `验收标准：`,
+    ...criteria.map((c, i) => `${i + 1}. ${c}`),
+  ].join('\n')
+}
+
+function buildQAPrompt(
+  feature: { description: string },
+  criteria: string[],
+  builderPlan: string
+): string {
+  return [
+    `功能描述：${feature.description}`,
+    ``,
+    `验收标准：`,
+    ...criteria.map((c, i) => `${i + 1}. ${c}`),
+    ``,
+    `Builder 的实现方案：`,
+    builderPlan,
+  ].join('\n')
+}
 
 export async function GET(request: NextRequest, { params }: RouteParams) {
-  // session 验证
   const session = await auth()
   if (!session?.user) {
     return new Response(JSON.stringify({ error: 'Unauthorized' }), {
@@ -63,10 +112,8 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
     })
   }
 
-  // userId 所有权校验
   const userId = parseInt(session.user.id as string, 10)
 
-  // 检查用户是否已配置 Anthropic API Key
   const userRecord = await prisma.user.findUnique({
     where: { id: userId },
     select: { anthropicApiKey: true, anthropicModel: true, anthropicBaseUrl: true, aiProviderType: true },
@@ -82,9 +129,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
   const project = await prisma.project.findFirst({
     where: { id: projectId, userId },
     include: {
-      features: {
-        orderBy: { priority: 'asc' },
-      },
+      features: { orderBy: { priority: 'asc' } },
     },
   })
 
@@ -95,75 +140,109 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
     })
   }
 
-  // 检查 project.status 必须为 'building'
   if (project.status !== 'building') {
     return new Response(
       JSON.stringify({
         error: `Project status is '${project.status}', must be 'building' to stream progress`,
       }),
-      {
-        status: 400,
-        headers: { 'Content-Type': 'application/json' },
-      }
+      { status: 400, headers: { 'Content-Type': 'application/json' } }
     )
   }
 
   const features = project.features
   const passedFeatureIds = new Set<number>()
 
-  // 创建 ReadableStream 推送 SSE 进度
   const stream = new ReadableStream({
     async start(controller) {
-      // 辅助函数：向客户端推送一条 SSE 消息
       function push(chunk: string) {
         controller.enqueue(new TextEncoder().encode(chunk))
       }
 
-      // 辅助函数：等待指定毫秒
-      function delay(ms: number): Promise<void> {
-        return new Promise((resolve) => setTimeout(resolve, ms))
-      }
-
       try {
-        // 逐条推送 feature 进度，每条含 Builder 构建 + QA 验证模拟
         for (const feature of features) {
-          // 1. 推送 Builder 构建进度
-          push(sseEvent({ type: 'progress', message: `正在实现：${feature.description}` }))
-          // 2. 等待 1 秒（模拟构建时间）
-          await delay(1000)
+          const criteria = JSON.parse(feature.acceptanceCriteria ?? '[]') as string[]
 
-          // 3. 推送 QA 开始验证
-          push(sseEvent({ type: 'qa_start', feature_id: feature.featureId, description: feature.description }))
-          // 4. 等待 500ms（模拟 QA 验证时间）
-          await delay(500)
+          // ── Builder ──────────────────────────────────────────────────
+          push(sseEvent({ type: 'builder_start', feature_id: feature.featureId, description: feature.description }))
 
-          // 5. 推送 QA 验证结果
-          const passes = !SIMULATE_RANDOM_FAILURES || Math.random() > 0.4
-          const errorMessage = passes
-            ? undefined
-            : QA_FAIL_MESSAGES[Math.floor(Math.random() * QA_FAIL_MESSAGES.length)]
-          push(sseEvent({ type: 'qa_result', feature_id: feature.featureId, passes, description: feature.description, errorMessage }))
-
-          // 6. 更新数据库 Feature.passes = true（仅验证通过时）
-          if (passes) {
-            passedFeatureIds.add(feature.id)
-            await prisma.feature.update({
-              where: { id: feature.id },
-              data: { passes: true },
+          let builderOutput: BuilderOutput
+          try {
+            const raw = await callLLM({
+              providerType,
+              apiKey: userRecord.anthropicApiKey!,
+              model: userRecord.anthropicModel,
+              baseUrl: userRecord.anthropicBaseUrl,
+              system: BUILDER_SYSTEM_PROMPT,
+              prompt: buildBuilderPrompt(feature, criteria, project.name),
+              maxTokens: 1024,
             })
+            builderOutput = JSON.parse(stripFences(raw)) as BuilderOutput
+          } catch {
+            builderOutput = {
+              plan: '实现方案解析失败，将使用默认方案继续',
+              selfAssessment: { criteria_results: [], notes: '' },
+            }
           }
+
+          await prisma.feature.update({
+            where: { id: feature.id },
+            data: { buildReport: JSON.stringify(builderOutput) },
+          })
+          push(sseEvent({
+            type: 'builder_result',
+            feature_id: feature.featureId,
+            report: builderOutput.plan,
+            selfAssessment: builderOutput.selfAssessment,
+          }))
+
+          // ── QA ───────────────────────────────────────────────────────
+          push(sseEvent({ type: 'qa_start', feature_id: feature.featureId, description: feature.description }))
+
+          let qaOutput: QAOutput
+          try {
+            const raw = await callLLM({
+              providerType,
+              apiKey: userRecord.anthropicApiKey!,
+              model: userRecord.anthropicModel,
+              baseUrl: userRecord.anthropicBaseUrl,
+              system: QA_SYSTEM_PROMPT,
+              prompt: buildQAPrompt(feature, criteria, builderOutput.plan),
+              maxTokens: 1024,
+            })
+            qaOutput = JSON.parse(stripFences(raw)) as QAOutput
+          } catch {
+            qaOutput = {
+              criteria_results: [],
+              scores: { functional: 0, data_correctness: 0, ux: 0, visual: 0 },
+              passes: false,
+              reason: 'QA 评估解析失败',
+            }
+          }
+
+          const passes = qaOutput.passes
+          await prisma.feature.update({
+            where: { id: feature.id },
+            data: { qaReport: JSON.stringify(qaOutput), passes },
+          })
+          if (passes) passedFeatureIds.add(feature.id)
+
+          push(sseEvent({
+            type: 'qa_result',
+            feature_id: feature.featureId,
+            passes,
+            description: feature.description,
+            errorMessage: passes ? undefined : qaOutput.reason,
+            scores: qaOutput.scores,
+          }))
         }
 
-        // 7. 全部推送完毕，推送 done 事件
         push(sseEvent({ type: 'done', feature_id: 'all' }))
 
-        // 8. 更新 project.status 为 'completed'，同时更新 BuildLog 状态
         await prisma.project.update({
           where: { id: projectId },
           data: { status: 'completed' },
         })
 
-        // 9. 更新最新的 BuildLog 状态为 completed
         const latestLog = await prisma.buildLog.findFirst({
           where: { projectId },
           orderBy: { createdAt: 'desc' },
@@ -178,7 +257,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
           })
         }
 
-        // 在后台静默生成 ToolSchema（失败不阻断构建流程）
+        // 后台生成 ToolSchema
         try {
           const passedFeatures = features.filter((f) => passedFeatureIds.has(f.id))
           const featuresText = passedFeatures.map((f) => `- ${f.description}`).join('\n')
@@ -191,7 +270,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
             prompt: `工具名称：${project.name}\n已实现的功能：\n${featuresText}`,
             maxTokens: 2048,
           })
-          const clean = raw.replace(/```json\n?/g, '').replace(/```/g, '').trim()
+          const clean = stripFences(raw)
           const parsed = JSON.parse(clean) as ToolSchema
           await prisma.toolSchema.upsert({
             where: { projectId },
@@ -202,7 +281,6 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
           // schema 生成失败不阻断构建流程
         }
       } catch (err) {
-        // 推送错误消息并将项目状态标记为 failed（Feature 038/039）
         const message = err instanceof Error ? err.message : '未知错误'
         push(sseEvent({ type: 'error', message }))
         try {

@@ -12,9 +12,31 @@ interface Feature {
   priority: number
   description: string
   steps: string
+  acceptanceCriteria: string | null
   passes: boolean
   createdAt: Date
   updatedAt: Date
+}
+
+function AcceptanceCriteriaList({ raw }: { raw: string | null }) {
+  if (!raw) return null
+  let criteria: string[]
+  try {
+    criteria = JSON.parse(raw) as string[]
+  } catch {
+    return null
+  }
+  if (!criteria.length) return null
+  return (
+    <ul className="mt-2 space-y-1">
+      {criteria.map((c, i) => (
+        <li key={i} className="flex items-start gap-1.5 text-xs text-gray-400">
+          <span className="shrink-0 mt-0.5">○</span>
+          <span>{c}</span>
+        </li>
+      ))}
+    </ul>
+  )
 }
 
 interface PlannerSectionProps {
@@ -281,6 +303,7 @@ export default function PlannerSection({ projectId, status, features, descriptio
                       )}
                     </div>
                     <p className="text-sm text-gray-800 leading-relaxed">{feature.description}</p>
+                    <AcceptanceCriteriaList raw={feature.acceptanceCriteria} />
                   </div>
                 </div>
               </li>
@@ -382,6 +405,7 @@ export default function PlannerSection({ projectId, status, features, descriptio
                       </span>
                     </div>
                     <p className="text-sm text-gray-800 leading-relaxed">{feature.description}</p>
+                    <AcceptanceCriteriaList raw={feature.acceptanceCriteria} />
                   </div>
                 </div>
               </li>

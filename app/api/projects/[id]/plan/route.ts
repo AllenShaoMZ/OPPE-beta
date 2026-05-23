@@ -58,6 +58,11 @@ const PLANNER_SYSTEM_PROMPT = `你是 OPPE 产品的 Planner Agent。你的目�
       "steps": [
         "打开 http://localhost:3000/register，填写信息，点击注册，页面跳转到 /dashboard"
       ],
+      "acceptance_criteria": [
+        "当用户执行该操作时，系统应该返回/展示预期结果",
+        "数据库中应正确存储/更新相关数据",
+        "边界情况（如空值、重复、超长输入）应有友好提示"
+      ],
       "passes": false
     }
   ],
@@ -73,6 +78,7 @@ const PLANNER_SYSTEM_PROMPT = `你是 OPPE 产品的 Planner Agent。你的目�
 - dependencies：依赖的功能 id 数组，无依赖填 []
 - description：用户视角的一句话，主语是"用户"
 - steps：2-3 个字符串，每条是一个可机械执行的操作步骤
+- acceptance_criteria：2-3 条验收标准，每条用"当...时，系统应该..."或"Given/When/Then"格式，必须具体可验证
 - passes：固定填 false（由 QA Agent 执行后更新）`
 
 interface PlannerFeature {
@@ -82,6 +88,7 @@ interface PlannerFeature {
   dependencies: string[]
   description: string
   steps: string[]
+  acceptance_criteria: string[]
   passes: boolean
 }
 
@@ -180,6 +187,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
             priority: f.priority,
             description: f.description,
             steps: JSON.stringify(f.steps ?? []),
+            acceptanceCriteria: JSON.stringify(f.acceptance_criteria ?? []),
             passes: false,
           },
         })

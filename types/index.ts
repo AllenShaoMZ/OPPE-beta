@@ -62,5 +62,7 @@ export type SSEMessage =
   | { type: 'progress'; message: string }
   | { type: 'done'; feature_id: string }
   | { type: 'error'; message: string }
+  | { type: 'builder_start'; feature_id: string; description: string }
+  | { type: 'builder_result'; feature_id: string; report: string; selfAssessment: BuilderSelfAssessment }
   | { type: 'qa_start'; feature_id: string; description: string }
-  | { type: 'qa_result'; feature_id: string; passes: boolean; description: string; errorMessage?: string }
+  | { type: 'qa_result'; feature_id: string; passes: boolean; description: string; errorMessage?: string; scores?: { functional: number; data_correctness: number; ux: number; visual: number } }
