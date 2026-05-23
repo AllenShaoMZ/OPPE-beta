@@ -1,7 +1,15 @@
-[2026-05-22 (latest)]
-角色：QA
-完成功能：UX 优化功能验收（feature_id: 023~030）
-验收结果：023/028 修复后全部通过（8/8）
+[2026-05-23]
+角色：Builder
+完成功能：工具管理四件套（feature_id: 031~034）
+技术细节：
+  - 031: RenameProjectButton.tsx（Modal + PATCH /api/projects/[id] name 字段）
+  - 032: DELETE 事务补全 toolRecord/toolSchema 级联删除
+  - 033: /tools/[projectId]/page.tsx 加 _count.toolRecords 查询 + 元信息展示
+  - 034: POST /api/projects/[id]/rebuild + RebuildButton.tsx（跳转构建页）
+遇到问题：无
+下一步建议：QA 验收 031-034，通过后继续 Builder 实现 037（构建失败原因）
+当前可运行状态：✅ 正常（npx tsc --noEmit 零错误）
+---
 
 QA 评估（代码审查）：
 
