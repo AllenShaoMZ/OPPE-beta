@@ -18,12 +18,11 @@ export async function middleware(req: NextRequest) {
     return NextResponse.redirect(new URL('/dashboard', req.url))
   }
 
-  // 未登录用户访问 /dashboard、/projects 或 /tools，跳转到 /login
+  // 未登录用户访问 /dashboard 或 /projects，跳转到 /login
   if (
     !isLoggedIn &&
     (pathname.startsWith('/dashboard') ||
-      pathname.startsWith('/projects') ||
-      pathname.startsWith('/tools'))
+      pathname.startsWith('/projects'))
   ) {
     return NextResponse.redirect(new URL('/login', req.url))
   }

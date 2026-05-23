@@ -731,7 +731,7 @@
     "dependencies": [],
     "description": "用户能在工具页面通过开关切换工具的公开或私有状态",
     "steps": "打开 /tools/[id] 页面，点击公开/私有切换开关，预期工具可见性状态立即更新并持久化到数据库",
-    "passes": false
+    "passes": true
   },
   {
     "id": "049",
@@ -742,7 +742,7 @@
     ],
     "description": "用户无需登录即可直接访问公开工具并提交数据",
     "steps": "在未登录状态下访问 /tools/[id]（该工具为公开状态），填写表单并提交，预期提交成功且数据被记录",
-    "passes": false
+    "passes": true
   },
   {
     "id": "050",
@@ -753,7 +753,7 @@
     ],
     "description": "用户未登录时访问私有工具会被自动跳转到登录页",
     "steps": "在未登录状态下访问 /tools/[id]（该工具为私有状态），预期页面自动重定向至 /login 并保留原始 URL 作为回跳参数",
-    "passes": false
+    "passes": true
   },
   {
     "id": "051",
@@ -764,7 +764,7 @@
     ],
     "description": "用户能在工具页面直观看到当前工具是公开还是私有的状态标识",
     "steps": "打开 /tools/[id] 页面，预期页面顶部或标题区域显示「公开」或「私有」徽标图标及文字标识",
-    "passes": false
+    "passes": true
   },
   {
     "id": "052",
@@ -776,6 +776,6 @@
     ],
     "description": "用户能在公开工具页面一键复制该工具的分享链接",
     "steps": "打开公开状态的 /tools/[id] 页面，点击「复制链接」按钮，预期完整分享 URL 被写入剪贴板并显示复制成功提示",
-    "passes": false
+    "passes": true
   }
 ]

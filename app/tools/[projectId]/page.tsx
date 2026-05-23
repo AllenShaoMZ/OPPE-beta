@@ -4,6 +4,7 @@ import { prisma } from '@/lib/prisma'
 import CopyLinkButton from './CopyLinkButton'
 import ToolApp from './ToolApp'
 import RebuildButton from './RebuildButton'
+import VisibilityToggle from './VisibilityToggle'
 import type { ToolSchema } from '@/types'
 
 interface ToolPageProps {
@@ -11,37 +12,41 @@ interface ToolPageProps {
 }
 
 export default async function ToolPage({ params }: ToolPageProps) {
-  const session = await auth()
-  if (!session?.user) {
-    redirect('/login')
-  }
-
   const { projectId } = await params
   const projectIdNum = parseInt(projectId, 10)
   if (isNaN(projectIdNum)) {
     notFound()
   }
 
-  const userId = parseInt(session.user.id as string, 10)
-  const [project, failedCount] = await Promise.all([
-    prisma.project.findFirst({
-      where: { id: projectIdNum, userId },
-      include: {
-        features: {
-          where: { passes: true },
-          orderBy: { priority: 'asc' },
-        },
-        toolSchema: {
-          include: { _count: { select: { toolRecords: true } } },
-        },
+  // Fetch project without userId filter to support public access
+  const project = await prisma.project.findFirst({
+    where: { id: projectIdNum },
+    include: {
+      features: {
+        where: { passes: true },
+        orderBy: { priority: 'asc' },
       },
-    }),
-    prisma.feature.count({ where: { projectId: projectIdNum, passes: false } }),
-  ])
+      toolSchema: {
+        include: { _count: { select: { toolRecords: true } } },
+      },
+    },
+  })
 
   if (!project) {
     notFound()
   }
+
+  // Auth check: private tools require login as owner
+  const session = await auth()
+  const sessionUserId = session?.user ? parseInt(session.user.id as string, 10) : null
+  const isOwner = sessionUserId !== null && project.userId === sessionUserId
+
+  if (!project.isPublic && !isOwner) {
+    redirect(`/login?callbackUrl=${encodeURIComponent(`/tools/${projectIdNum}`)}`)
+  }
+
+  // Failure count for rebuild summary
+  const failedCount = await prisma.feature.count({ where: { projectId: projectIdNum, passes: false } })
 
   let parsedSchema: ToolSchema | null = null
   if (project.toolSchema) {
@@ -63,12 +68,16 @@ export default async function ToolPage({ params }: ToolPageProps) {
             <span className="text-gray-900 font-semibold">OPPE</span>
           </div>
           <div className="flex items-center gap-2">
-            {failedCount > 0 && (
-              <span className="text-xs text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-1.5">
-                上次构建：{failedCount} 个功能失败
-              </span>
+            {isOwner && (
+              <>
+                {failedCount > 0 && (
+                  <span className="text-xs text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-1.5">
+                    上次构建：{failedCount} 个功能失败
+                  </span>
+                )}
+                <RebuildButton projectId={projectIdNum} />
+              </>
             )}
-            <RebuildButton projectId={projectIdNum} />
             <CopyLinkButton />
           </div>
         </div>
@@ -83,11 +92,12 @@ export default async function ToolPage({ params }: ToolPageProps) {
                 <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-700">
                   已就绪
                 </span>
-                {parsedSchema && (
-                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-700">
-                    工具已就绪
-                  </span>
-                )}
+                {/* Feature 051: 公开/私有状态徽标（Feature 048: 切换开关） */}
+                <VisibilityToggle
+                  projectId={projectIdNum}
+                  initialIsPublic={project.isPublic}
+                  isOwner={isOwner}
+                />
               </div>
               <h1 className="text-xl font-bold text-gray-900 mb-2">
                 {parsedSchema?.title ?? project.name}

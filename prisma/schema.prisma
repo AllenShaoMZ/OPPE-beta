@@ -23,6 +23,7 @@ model Project {
   name             String
   description      String?
   status           String   @default("pending")
+  isPublic         Boolean  @default(false)
   currentFeatureId String?
   progressPercent  Int      @default(0)
   createdAt        DateTime @default(now())
