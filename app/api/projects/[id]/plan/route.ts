@@ -128,17 +128,20 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
   })
 
   try {
-    const message = await anthropic.messages.create({
-      model: ANTHROPIC_MODEL,
-      max_tokens: 4096,
-      system: PLANNER_SYSTEM_PROMPT,
-      messages: [
-        {
-          role: 'user',
-          content: project.description,
-        },
-      ],
-    })
+    const message = await anthropic.messages.create(
+      {
+        model: ANTHROPIC_MODEL,
+        max_tokens: 4096,
+        system: PLANNER_SYSTEM_PROMPT,
+        messages: [
+          {
+            role: 'user',
+            content: project.description,
+          },
+        ],
+      },
+      { signal: AbortSignal.timeout(60_000) }
+    )
 
     const rawContent = message.content[0]
     if (rawContent.type !== 'text') {
