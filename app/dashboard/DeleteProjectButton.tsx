@@ -20,7 +20,7 @@ export default function DeleteProjectButton({ projectId, projectName }: DeletePr
 
     // 弹出确认对话框
     const confirmed = window.confirm(
-      `确定要删除项目「${projectName}」吗？\n此操作不可撤销，关联的功能列表也会一并删除。`
+      `确定要删除项目「${projectName}」吗？\n此操作不可撤销，关联的功能列表和全部数据记录也会一并删除。`
     )
 
     if (!confirmed) return

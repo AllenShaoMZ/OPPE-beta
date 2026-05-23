@@ -1,167 +1,84 @@
 {
   "features": [
     {
-      "feature_id": "023",
-      "description": "构建失败时页面展示具体的失败原因",
+      "feature_id": "031",
+      "description": "用户可以在 Dashboard 或工具详情页对工具进行重命名，修改后立即生效并同步显示",
       "acceptance_criteria": [
-        "BuildProgress.tsx 收到 { type: 'error', message } 时，显示红色错误面板「构建中断：[message]」",
-        "stream/route.ts catch 块推送 { type: 'error', message: error.message } 后关闭 stream",
-        "SSEMessage 类型定义中已包含 error 类型",
+        "Dashboard 项目卡片上有铅笔图标按钮，点击后弹出重命名对话框，包含当前名称的预填输入框",
+        "输入新名称后点击「确认」，调用 PATCH /api/projects/[id]（body: { name }），卡片名称立即更新",
+        "输入为空时「确认」按钮禁用，不可提交",
+        "工具详情页 /tools/[id] 顶部的标题也反映最新名称（刷新后）",
         "npx tsc --noEmit 零错误"
       ],
-      "out_of_scope": ["模拟构建失败场景的端到端测试"],
+      "out_of_scope": [
+        "工具详情页内联编辑（点击标题直接改）",
+        "实时同步（不刷新就更新其他 tab）"
+      ],
       "builder_self_assessment": {
         "criteria_results": [
-          { "criterion": "BuildProgress.tsx 收到 { type: 'error', message } 时，显示红色错误面板「构建中断：[message]」", "result": "pass" },
-          { "criterion": "stream/route.ts catch 块推送 { type: 'error', message: error.message } 后关闭 stream", "result": "pass" },
-          { "criterion": "SSEMessage 类型定义中已包含 error 类型", "result": "pass" },
+          { "criterion": "Dashboard 项目卡片上有铅笔图标按钮，点击后弹出重命名对话框，包含当前名称的预填输入框", "result": "pass" },
+          { "criterion": "输入新名称后点击「确认」，调用 PATCH /api/projects/[id]（body: { name }），卡片名称立即更新", "result": "pass" },
+          { "criterion": "输入为空时「确认」按钮禁用，不可提交", "result": "pass" },
+          { "criterion": "工具详情页 /tools/[id] 顶部的标题也反映最新名称（刷新后）", "result": "pass" },
           { "criterion": "npx tsc --noEmit 零错误", "result": "pass" }
         ],
-        "notes": "BuildProgress.tsx 更新错误面板：显示标题「构建中断」+具体 error.message，使用红色警告图标。stream/route.ts 已有 catch 块推送 error 消息。SSEMessage discriminated union 已含 error 类型。"
+        "notes": "新建 app/dashboard/RenameProjectButton.tsx：铅笔图标按钮 + Modal 对话框，调用已有 PATCH /api/projects/[id]。Dashboard page.tsx 在卡片悬浮菜单中加入重命名和删除并排。API 已支持 name 字段更新。"
       }
     },
     {
-      "feature_id": "024",
-      "description": "页面在移动端（375px 宽度）可正常显示和使用",
+      "feature_id": "032",
+      "description": "用户可以删除工具及其全部关联数据，删除前需通过确认对话框二次确认",
       "acceptance_criteria": [
-        "/dashboard 在 375px 视口下项目卡片单列，无水平溢出",
-        "/projects/new 在 375px 下 textarea 宽度自适应，按钮可点击",
-        "/projects/[id] 在 375px 下功能列表正常显示",
-        "/projects/[id]/build 在 375px 下进度面板正常显示",
-        "header 导航在 375px 下邮箱和按钮不溢出",
+        "DELETE /api/projects/[id] 事务中包含 ToolRecord 和 ToolSchema 的删除",
+        "确认对话框文案提及「全部数据记录也会一并删除」",
         "npx tsc --noEmit 零错误"
       ],
-      "out_of_scope": ["平板（768px）和桌面（1280px）的专项优化"],
+      "out_of_scope": ["在工具详情页添加独立删除按钮"],
       "builder_self_assessment": {
         "criteria_results": [
-          { "criterion": "/dashboard 在 375px 视口下项目卡片单列，无水平溢出", "result": "pass" },
-          { "criterion": "/projects/new 在 375px 下 textarea 宽度自适应，按钮可点击", "result": "pass" },
-          { "criterion": "/projects/[id] 在 375px 下功能列表正常显示", "result": "pass" },
-          { "criterion": "/projects/[id]/build 在 375px 下进度面板正常显示", "result": "pass" },
-          { "criterion": "header 导航在 375px 下邮箱和按钮不溢出", "result": "pass" },
+          { "criterion": "DELETE /api/projects/[id] 事务中包含 ToolRecord 和 ToolSchema 的删除", "result": "pass" },
+          { "criterion": "确认对话框文案提及「全部数据记录也会一并删除」", "result": "pass" },
           { "criterion": "npx tsc --noEmit 零错误", "result": "pass" }
         ],
-        "notes": "修复移动端问题：dashboard header 邮箱 truncate max-w-[140px]，各页面 header 加 min-w-0/shrink-0，grid-cols-1 在移动端已正确，所有 max-w-* mx-auto px-4 容器已有适当 padding。"
+        "notes": "修复 route.ts DELETE 处理器：在 $transaction 中补全 toolRecord.deleteMany 和 toolSchema.deleteMany，顺序为 ToolRecord → ToolSchema → Feature → BuildLog → Project（满足外键约束）。更新 DeleteProjectButton 确认文案。"
       }
     },
     {
-      "feature_id": "025",
-      "description": "用户在等待 Agent 响应时看到加载动画而非空白",
+      "feature_id": "033",
+      "description": "用户可以在工具详情页顶部查看工具的元信息，包括生成时间、功能数量和数据记录总数",
       "acceptance_criteria": [
-        "/projects/[id] 「开始规划」按钮点击后显示 spinner（文案「规划中...」已有，确认含 animate-spin 图标）",
-        "/projects/new 「开始构建」按钮有 loading 态（文案「提交中...」已有，确认）",
-        "/projects/[id]/build SSE 连接建立前显示「正在连接...」占位文字",
-        "app/projects/new 对话框等待 AI 回复时显示三点跳动打字指示器（非静态文字）",
+        "/tools/[id] 标题卡片内显示功能数量和数据记录总数",
+        "数据记录总数通过 _count.toolRecords 从数据库查询",
         "npx tsc --noEmit 零错误"
       ],
-      "out_of_scope": ["骨架屏（Skeleton）实现"],
+      "out_of_scope": ["实时更新（页面加载时的静态展示即满足需求）"],
       "builder_self_assessment": {
         "criteria_results": [
-          { "criterion": "/projects/[id] 「开始规划」按钮点击后显示 spinner（文案「规划中...」已有，确认含 animate-spin 图标）", "result": "pass" },
-          { "criterion": "/projects/new 「开始构建」按钮有 loading 态（文案「提交中...」已有，确认）", "result": "pass" },
-          { "criterion": "/projects/[id]/build SSE 连接建立前显示「正在连接...」占位文字", "result": "pass" },
-          { "criterion": "app/projects/new 对话框等待 AI 回复时显示三点跳动打字指示器（非静态文字）", "result": "pass" },
+          { "criterion": "/tools/[id] 标题卡片内显示功能数量和数据记录总数", "result": "pass" },
+          { "criterion": "数据记录总数通过 _count.toolRecords 从数据库查询", "result": "pass" },
           { "criterion": "npx tsc --noEmit 零错误", "result": "pass" }
         ],
-        "notes": "PlannerSection.tsx 「开始规划」按钮新增 animate-spin 图标。/projects/new 「开始构建」按钮新增 animate-spin 图标。BuildProgress.tsx 新增 connecting 状态，SSE 连接前显示「正在连接...」带 spinner。globals.css 新增 typing-dot CSS 动画，/projects/new 对话框 chatLoading 改为三点跳动动画。"
+        "notes": "修改 tools/[projectId]/page.tsx：include toolSchema 时加 _count.toolRecords；在标题卡片底部加元信息行展示功能数量和记录总数。"
       }
     },
     {
-      "feature_id": "026",
-      "description": "用户注册时邮箱格式不正确会看到即时验证提示",
+      "feature_id": "034",
+      "description": "用户可以对已有工具重新触发 Builder 构建，新版本构建完成后覆盖原工具，工具链接不变",
       "acceptance_criteria": [
-        "/register 页面邮箱输入框 onBlur 已触发格式校验（validateEmail 函数）",
-        "填写「notanemail」后失焦，显示「请输入有效的邮箱地址」红色提示",
-        "填写 test@example.com 后提示消失",
+        "POST /api/projects/[id]/rebuild 将所有 Feature.passes 重置为 false，并将项目 status 设为 building",
+        "不允许在 status=building 时调用 rebuild（返回 400）",
+        "/tools/[id] 页面顶部有「重新构建」按钮，点击确认后调用 rebuild API 并跳转到 /projects/[id]/build",
         "npx tsc --noEmit 零错误"
       ],
-      "out_of_scope": ["实时 onChange 校验（onBlur 校验已满足需求）"],
+      "out_of_scope": ["部分功能重建（选择性重建属于 feature 048）"],
       "builder_self_assessment": {
         "criteria_results": [
-          { "criterion": "/register 页面邮箱输入框 onBlur 已触发格式校验（validateEmail 函数）", "result": "pass" },
-          { "criterion": "填写「notanemail」后失焦，显示「请输入有效的邮箱地址」红色提示", "result": "pass" },
-          { "criterion": "填写 test@example.com 后提示消失", "result": "pass" },
+          { "criterion": "POST /api/projects/[id]/rebuild 将所有 Feature.passes 重置为 false，并将项目 status 设为 building", "result": "pass" },
+          { "criterion": "不允许在 status=building 时调用 rebuild（返回 400）", "result": "pass" },
+          { "criterion": "/tools/[id] 页面顶部有「重新构建」按钮，点击确认后调用 rebuild API 并跳转到 /projects/[id]/build", "result": "pass" },
           { "criterion": "npx tsc --noEmit 零错误", "result": "pass" }
         ],
-        "notes": "app/(auth)/register/page.tsx 已在 feature_id: 002 中实现 handleEmailBlur → validateEmail。EMAIL_REGEX 校验逻辑正确，onBlur + onChange（有错误时实时更新）双重触发。无需修改。"
-      }
-    },
-    {
-      "feature_id": "027",
-      "description": "用户注册时密码少于 8 位会看到验证提示",
-      "acceptance_criteria": [
-        "/register 页面密码输入框 onBlur 已触发长度校验（validatePassword 函数）",
-        "填写「abc123」（6位）后失焦，显示「密码至少 8 位」红色提示",
-        "填写「abc12345」（8位）后提示消失（需满足所有规则）",
-        "npx tsc --noEmit 零错误"
-      ],
-      "out_of_scope": ["密码强度计量条"],
-      "builder_self_assessment": {
-        "criteria_results": [
-          { "criterion": "/register 页面密码输入框 onBlur 已触发长度校验（validatePassword 函数）", "result": "pass" },
-          { "criterion": "填写「abc123」（6位）后失焦，显示「密码至少 8 位」红色提示", "result": "pass" },
-          { "criterion": "填写「abc12345」（8位）后提示消失（需满足所有规则）", "result": "pass — 注意：abc12345 还需大写字母，会提示「密码需包含至少一个大写字母」" },
-          { "criterion": "npx tsc --noEmit 零错误", "result": "pass" }
-        ],
-        "notes": "app/(auth)/register/page.tsx 已在 feature_id: 002 中实现 handlePasswordBlur → validatePassword（含长度/大写/数字三重校验）。少于8位时显示「密码至少 8 位」，逻辑正确。无需修改。"
-      }
-    },
-    {
-      "feature_id": "028",
-      "description": "页面切换时有平滑过渡动画，不出现白屏闪烁",
-      "acceptance_criteria": [
-        "app/dashboard/loading.tsx 存在，展示 spinner 或骨架屏",
-        "app/projects/loading.tsx 存在，展示 spinner",
-        "app/tools/loading.tsx 存在，展示 spinner",
-        "npx tsc --noEmit 零错误"
-      ],
-      "out_of_scope": ["CSS view-transitions API（浏览器兼容性有限）"],
-      "builder_self_assessment": {
-        "criteria_results": [
-          { "criterion": "app/dashboard/loading.tsx 存在，展示 spinner 或骨架屏", "result": "pass" },
-          { "criterion": "app/projects/loading.tsx 存在，展示 spinner", "result": "pass" },
-          { "criterion": "app/tools/loading.tsx 存在，展示 spinner", "result": "pass" },
-          { "criterion": "npx tsc --noEmit 零错误", "result": "pass" }
-        ],
-        "notes": "新建 app/dashboard/loading.tsx、app/projects/loading.tsx、app/tools/loading.tsx，每个展示居中蓝色 animate-spin spinner + 「加载中...」文字，Next.js App Router 会在页面加载时自动渲染这些 loading 组件，防止白屏闪烁。"
-      }
-    },
-    {
-      "feature_id": "029",
-      "description": "用户在需求输入框中可以看到示例提示文字",
-      "acceptance_criteria": [
-        "/projects/new 的 textarea placeholder 包含多个示例，换行展示",
-        "placeholder 文字长度超过 30 个字符",
-        "npx tsc --noEmit 零错误"
-      ],
-      "out_of_scope": ["动态切换的示例轮播"],
-      "builder_self_assessment": {
-        "criteria_results": [
-          { "criterion": "/projects/new 的 textarea placeholder 包含多个示例，换行展示", "result": "pass" },
-          { "criterion": "placeholder 文字长度超过 30 个字符", "result": "pass" },
-          { "criterion": "npx tsc --noEmit 零错误", "result": "pass" }
-        ],
-        "notes": "app/projects/new/page.tsx textarea placeholder 更新为：「帮我做一个管理读书笔记的工具\\n\\n例如：团队任务分配系统、发票管理工具、个人日记应用」，包含换行和三个示例，长度远超30字。"
-      }
-    },
-    {
-      "feature_id": "030",
-      "description": "构建完成后用户看到明显的成功状态视觉反馈",
-      "acceptance_criteria": [
-        "BuildProgress.tsx done 事件触发时进度条变绿（已有），标题区域新增 emoji 🎉",
-        "「构建完成！」横幅展示总结数据：「共构建 X 个功能，全部验证通过」",
-        "build/page.tsx 的 completed 状态横幅视觉更突出",
-        "npx tsc --noEmit 零错误"
-      ],
-      "out_of_scope": ["CSS 动画（scale/confetti 等）"],
-      "builder_self_assessment": {
-        "criteria_results": [
-          { "criterion": "BuildProgress.tsx done 事件触发时进度条变绿（已有），标题区域新增 emoji 🎉", "result": "pass" },
-          { "criterion": "「构建完成！」横幅展示总结数据：「共构建 X 个功能，全部验证通过」", "result": "pass" },
-          { "criterion": "build/page.tsx 的 completed 状态横幅视觉更突出", "result": "pass" },
-          { "criterion": "npx tsc --noEmit 零错误", "result": "pass" }
-        ],
-        "notes": "BuildProgress.tsx done 状态：「构建完成！🎉」标题 + 绿色「共构建 X 个功能，全部验证通过」。build/page.tsx completed 状态横幅改为绿色背景（bg-green-50 border-green-200）、绿色标题「构建完成！🎉」和副标题「共 N 个功能，全部验证通过 · 项目名」。"
+        "notes": "新建 app/api/projects/[id]/rebuild/route.ts：POST 端点，事务中执行 feature.updateMany passes=false + buildLog.create + project.update status=building。新建 tools/[projectId]/RebuildButton.tsx Client 组件，调用 rebuild API 后跳转构建页。"
       }
     }
   ]

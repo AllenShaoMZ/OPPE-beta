@@ -103,8 +103,10 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
     return NextResponse.json({ error: '项目不存在' }, { status: 404 })
   }
 
-  // 级联删除：先删 features 和 buildLogs，再删 project
+  // 级联删除：ToolRecord → ToolSchema → Feature → BuildLog → Project
   await prisma.$transaction([
+    prisma.toolRecord.deleteMany({ where: { projectId } }),
+    prisma.toolSchema.deleteMany({ where: { projectId } }),
     prisma.feature.deleteMany({ where: { projectId } }),
     prisma.buildLog.deleteMany({ where: { projectId } }),
     prisma.project.delete({ where: { id: projectId } }),

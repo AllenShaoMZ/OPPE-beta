@@ -3,6 +3,7 @@ import { redirect, notFound } from 'next/navigation'
 import { prisma } from '@/lib/prisma'
 import CopyLinkButton from './CopyLinkButton'
 import ToolApp from './ToolApp'
+import RebuildButton from './RebuildButton'
 import type { ToolSchema } from '@/types'
 
 interface ToolPageProps {
@@ -29,7 +30,9 @@ export default async function ToolPage({ params }: ToolPageProps) {
         where: { passes: true },
         orderBy: { priority: 'asc' },
       },
-      toolSchema: true,
+      toolSchema: {
+        include: { _count: { select: { toolRecords: true } } },
+      },
     },
   })
 
@@ -41,6 +44,7 @@ export default async function ToolPage({ params }: ToolPageProps) {
   if (project.toolSchema) {
     try { parsedSchema = JSON.parse(project.toolSchema.schema) as ToolSchema } catch {}
   }
+  const recordCount = project.toolSchema?._count?.toolRecords ?? 0
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -55,7 +59,10 @@ export default async function ToolPage({ params }: ToolPageProps) {
             </a>
             <span className="text-gray-900 font-semibold">OPPE</span>
           </div>
-          <CopyLinkButton />
+          <div className="flex items-center gap-2">
+            <RebuildButton projectId={projectIdNum} />
+            <CopyLinkButton />
+          </div>
         </div>
       </header>
 
@@ -83,6 +90,11 @@ export default async function ToolPage({ params }: ToolPageProps) {
               <p className="text-xs text-gray-400 mt-2">
                 创建于 {new Date(project.createdAt).toLocaleDateString('zh-CN')}
               </p>
+              {/* Feature 033：元信息行 */}
+              <div className="flex flex-wrap gap-4 mt-3 text-xs text-gray-500">
+                <span>功能数量：<strong className="text-gray-700">{project.features.length}</strong></span>
+                <span>数据记录：<strong className="text-gray-700">{recordCount}</strong> 条</span>
+              </div>
             </div>
           </div>
         </div>

@@ -5,6 +5,7 @@ import Link from 'next/link'
 import LogoutButton from './LogoutButton'
 import NewProjectButton from './NewProjectButton'
 import DeleteProjectButton from './DeleteProjectButton'
+import RenameProjectButton from './RenameProjectButton'
 
 const statusLabel: Record<string, string> = {
   pending: '待规划',
@@ -84,8 +85,9 @@ export default async function DashboardPage() {
                     {new Date(project.createdAt).toLocaleDateString('zh-CN')}
                   </p>
                 </Link>
-                {/* Feature 020：删除按钮（悬浮时显示在卡片右上角） */}
-                <div className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                {/* 管理操作（悬浮时显示在卡片右上角） */}
+                <div className="absolute top-2 right-2 flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                  <RenameProjectButton projectId={project.id} currentName={project.name} />
                   <DeleteProjectButton projectId={project.id} projectName={project.name} />
                 </div>
               </div>
