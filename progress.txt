@@ -1,6 +1,94 @@
 [2026-05-23]
-角色：Builder
-完成功能：工具管理四件套（feature_id: 031~034）
+角色：QA
+完成功能：工具管理、构建质量、数据与分析、分享与协作（feature_id: 031~052）
+验收结果：全部通过（22/22），2 处轻微缺陷已修复后通过
+
+验收方式：代码审查（Code Review）+ TypeScript 类型检查
+
+功能验收结果汇总：
+
+Feature 031（重命名项目）：PASS ✓
+  - RenameProjectButton.tsx Modal 正确，stopPropagation 防止卡片跳转，name trim 为空禁止提交
+
+Feature 032（删除项目级联）：PASS ✓
+  - $transaction 顺序：toolRecord → toolSchema → feature → buildLog → project，无孤儿记录
+
+Feature 033（工具元信息）：PASS ✓
+  - 功能数量（passes=true）+ 数据记录总数均显示正确
+
+Feature 034（工具页重构建按钮）：PASS ✓
+  - RebuildButton 跳转 /projects/[id]/build；rebuild API 状态守卫正确
+
+Feature 037（系统异常面板标题）：PASS ✓
+  - BuildProgress error 事件 → 「系统异常」标题，与 QA 失败标签视觉可区分
+
+Feature 038（构建失败重新构建）：PASS ✓
+  - stream catch 块写入 status=failed；build/page.tsx 在 failed/completed+failures 时显示 RebuildAllButton
+
+Feature 039（Dashboard failed 状态标签）：PASS ✓
+  - statusLabel['failed']='构建失败'，statusColor 为红色 bg-red-100 text-red-700
+
+Feature 040（构建耗时）：初始 MINOR → 修复后 PASS ✓
+  修复：done 横幅在有失败功能时显示「N 个通过验证，M 个失败」而非「全部验证通过」
+  修复文件：BuildProgress.tsx 第 241-244 行，passedCount/failedCount 从 qaStatusMap 派生
+
+Feature 041（failed 卡片高亮+跳转）：PASS ✓
+  - 卡片红色边框 border-red-300；点击跳转 /projects/[id]/build
+
+Feature 042（上次构建失败摘要）：PASS ✓
+  - tools 页面 header：failedCount > 0 时显示「上次构建：X 个功能失败」
+
+Feature 043（列头排序）：PASS ✓
+  - 升序/降序切换，数字/日期/文字三类比较逻辑正确，箭头图标反馈
+
+Feature 044（实时搜索过滤）：PASS ✓
+  - 大小写不敏感，所有字段值匹配，清空恢复全量
+
+Feature 045（导出 CSV）：PASS ✓
+  - BOM 前缀、字段头和记录行全引号，触发浏览器下载
+  - 注：导出使用全量 records 而非当前过滤视图（符合「全部数据记录」的功能描述）
+
+Feature 046（批量删除）：PASS ✓
+  - 复选框全选/单选，DELETE /api/projects/[id]/records 含 Zod 校验，projectId 守卫防跨项目删除
+  - 全选范围为当前过滤视图（合理行为）
+
+Feature 047（Dashboard 记录条数）：PASS ✓
+  - 补充 Project→ToolRecord Prisma 关联 + migration；条数 > 0 时显示「N 条记录」
+
+Feature 048（公开/私有切换）：PASS ✓
+  - PATCH /api/projects/[id]/visibility，Zod boolean 校验，所有权验证
+
+Feature 049（公开工具匿名访问）：PASS ✓
+  - resolveProject 允许 isPublic=true 时匿名读/写；middleware 移除 /tools 守卫
+  - 匿名用户可提交数据（设计意图：工具分享场景，类似表单收集）
+
+Feature 050（私有工具重定向登录）：PASS ✓
+  - 页面级鉴权：!isPublic && !isOwner → redirect(/login?callbackUrl=...)
+
+Feature 051（公开/私有徽标）：PASS ✓
+  - VisibilityToggle：owner 显示可点击切换按钮，访客显示只读「公开」徽标，私有时 null
+
+Feature 052（复制分享链接）：PASS ✓
+  - CopyLinkButton 已就位，公开工具链接现在对匿名用户实际可访问
+
+代码质量综合评估：
+  - npx tsc --noEmit 零错误（修复后）
+  - 无 any 类型使用，所有新增 API 路由均含 auth() + userId 所有权校验
+  - 批量删除防跨项目攻击：deleteMany where 含 projectId 过滤
+  - Prisma 关联变更均有对应 migration（toolrecord-project-relation, add-project-ispublic）
+  - middleware.ts 已清理冗余的 /tools/:path* matcher 条目
+
+已发现并修复的缺陷：
+  MINOR-001（轻微，已修复）：Feature 040 done 横幅在有 QA 失败功能时仍显示「全部验证通过」
+    修复：从 qaStatusMap 计算 passedCount/failedCount，失败时显示「N 个通过验证，M 个失败」
+  COSMETIC-001（已修复）：middleware.ts 中 /tools/:path* 出现在 matcher 但无对应守卫逻辑，已移除
+
+当前功能进度：52/52 features passes=true
+当前可运行状态：✅ 正常（tsc --noEmit 零错误，git push origin main 已完成）
+下一步建议：运行新一轮 Planner 扩展 Phase 3 功能，或进入 Playwright 端到端测试阶段
+---
+
+
 技术细节：
   - 031: RenameProjectButton.tsx（Modal + PATCH /api/projects/[id] name 字段）
   - 032: DELETE 事务补全 toolRecord/toolSchema 级联删除

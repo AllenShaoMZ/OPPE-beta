@@ -97,6 +97,10 @@ export default function BuildProgress({ projectId, totalFeatures }: BuildProgres
     setExpandedIds((prev) => ({ ...prev, [featureId]: !prev[featureId] }))
   }
 
+  // Feature 040 completion summary
+  const passedCount = Array.from(qaStatusMap.values()).filter((s) => s === 'passed').length
+  const failedCount = Array.from(qaStatusMap.values()).filter((s) => s === 'failed').length
+
   return (
     <div className="bg-white rounded-xl border border-gray-200 shadow-sm mt-6">
       <div className="px-6 py-4 border-b border-gray-100">
@@ -239,7 +243,7 @@ export default function BuildProgress({ projectId, totalFeatures }: BuildProgres
             <span className="text-base font-semibold text-green-700">构建完成！🎉</span>
           </div>
           <p className="text-sm text-green-600 ml-7 mb-3">
-            共构建 {total} 个功能，全部验证通过
+            共构建 {total} 个功能，{failedCount > 0 ? `${passedCount} 个通过验证，${failedCount} 个失败` : '全部验证通过'}
             {elapsedSec !== null && <span className="ml-2 text-green-500">· 构建耗时 {elapsedSec} 秒</span>}
           </p>
           <a
