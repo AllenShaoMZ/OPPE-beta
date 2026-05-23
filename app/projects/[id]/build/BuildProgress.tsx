@@ -8,7 +8,7 @@ interface BuildProgressProps {
   totalFeatures: number
 }
 
-type QAStatus = 'pending' | 'building' | 'qa_checking' | 'passed' | 'failed'
+type QAStatus = 'pending' | 'building' | 'qa_checking' | 'retrying' | 'passed' | 'failed'
 
 interface QAScores {
   functional: number
@@ -25,11 +25,13 @@ export default function BuildProgress({ projectId, totalFeatures }: BuildProgres
   const [qaStatusMap, setQAStatusMap] = useState<Map<string, QAStatus>>(new Map())
   const [currentQADesc, setCurrentQADesc] = useState<string | null>(null)
   const [currentBuilderDesc, setCurrentBuilderDesc] = useState<string | null>(null)
+  const [currentRound, setCurrentRound] = useState<number>(1)
   const [errorMessages, setErrorMessages] = useState<Record<string, string>>({})
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({})
   const [builderReports, setBuilderReports] = useState<Record<string, string>>({})
   const [builderAssessments, setBuilderAssessments] = useState<Record<string, BuilderSelfAssessment>>({})
   const [qaScores, setQaScores] = useState<Record<string, QAScores>>({})
+  const [retryRoundMap, setRetryRoundMap] = useState<Record<string, number>>({})
   const [elapsedSec, setElapsedSec] = useState<number | null>(null)
   const startTimeRef = useRef<number>(0)
 
@@ -47,11 +49,15 @@ export default function BuildProgress({ projectId, totalFeatures }: BuildProgres
         } else if (data.type === 'builder_start') {
           setQAStatusMap((prev) => {
             const next = new Map(prev)
-            next.set(data.feature_id, 'building')
+            next.set(data.feature_id, data.round === 1 ? 'building' : 'building')
             return next
           })
           setCurrentBuilderDesc(data.description)
-          setMessages((prev) => [...prev, `正在实现：${data.description}`])
+          setCurrentRound(data.round)
+          // 只在第一轮加入消息列表（后续轮次不重复添加行）
+          if (data.round === 1) {
+            setMessages((prev) => [...prev, `正在实现：${data.description}`])
+          }
         } else if (data.type === 'builder_result') {
           setBuilderReports((prev) => ({ ...prev, [data.feature_id]: data.report }))
           setBuilderAssessments((prev) => ({ ...prev, [data.feature_id]: data.selfAssessment }))
@@ -63,6 +69,15 @@ export default function BuildProgress({ projectId, totalFeatures }: BuildProgres
             return next
           })
           setCurrentQADesc(data.description)
+          setCurrentRound(data.round)
+        } else if (data.type === 'qa_fail_retry') {
+          setQAStatusMap((prev) => {
+            const next = new Map(prev)
+            next.set(data.feature_id, 'retrying')
+            return next
+          })
+          setRetryRoundMap((prev) => ({ ...prev, [data.feature_id]: data.round }))
+          setCurrentQADesc(null)
         } else if (data.type === 'qa_result') {
           const newStatus: QAStatus = data.passes ? 'passed' : 'failed'
           setQAStatusMap((prev) => {
@@ -137,7 +152,9 @@ export default function BuildProgress({ projectId, totalFeatures }: BuildProgres
             <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
             <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
           </svg>
-          <span className="text-sm text-blue-800 font-medium">Builder 正在实现：{currentBuilderDesc}</span>
+          <span className="text-sm text-blue-800 font-medium">
+            Builder 正在实现{currentRound > 1 ? `（第 ${currentRound} 轮）` : ''}：{currentBuilderDesc}
+          </span>
         </div>
       )}
 
@@ -147,7 +164,9 @@ export default function BuildProgress({ projectId, totalFeatures }: BuildProgres
           <span className="shrink-0 w-4 h-4 rounded-full bg-yellow-200 flex items-center justify-center">
             <span className="w-1.5 h-1.5 rounded-full bg-yellow-500" />
           </span>
-          <span className="text-sm text-yellow-800 font-medium">QA 正在验证：{currentQADesc}</span>
+          <span className="text-sm text-yellow-800 font-medium">
+            QA 正在验证{currentRound > 1 ? `（第 ${currentRound} 轮）` : ''}：{currentQADesc}
+          </span>
         </div>
       )}
 
@@ -178,6 +197,11 @@ export default function BuildProgress({ projectId, totalFeatures }: BuildProgres
                 {qaStatus === 'qa_checking' && (
                   <span className="shrink-0 text-xs px-2 py-0.5 rounded-full font-medium bg-yellow-100 text-yellow-700">
                     验证中...
+                  </span>
+                )}
+                {qaStatus === 'retrying' && featureId && (
+                  <span className="shrink-0 text-xs px-2 py-0.5 rounded-full font-medium bg-orange-100 text-orange-700">
+                    第 {retryRoundMap[featureId] ?? 1} 轮失败，重试中...
                   </span>
                 )}
                 {qaStatus === 'passed' && (

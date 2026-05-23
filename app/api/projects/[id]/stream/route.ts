@@ -62,7 +62,8 @@ function stripFences(raw: string): string {
 function buildBuilderPrompt(
   feature: { description: string; steps: string },
   criteria: string[],
-  toolName: string
+  toolName: string,
+  prevQAReason?: string
 ): string {
   const steps = JSON.parse(feature.steps) as string[]
   return [
@@ -75,6 +76,7 @@ function buildBuilderPrompt(
     ``,
     `验收标准：`,
     ...criteria.map((c, i) => `${i + 1}. ${c}`),
+    ...(prevQAReason ? [``, `上次 QA 失败原因（本次需针对性改进）：`, prevQAReason] : []),
   ].join('\n')
 }
 
@@ -151,6 +153,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
 
   const features = project.features
   const passedFeatureIds = new Set<number>()
+  const MAX_ROUNDS = 3
 
   const stream = new ReadableStream({
     async start(controller) {
@@ -161,68 +164,92 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
       try {
         for (const feature of features) {
           const criteria = JSON.parse(feature.acceptanceCriteria ?? '[]') as string[]
+          let prevQAReason = ''
+          let finalBuilderOutput: BuilderOutput | null = null
+          let finalQAOutput: QAOutput | null = null
 
-          // ── Builder ──────────────────────────────────────────────────
-          push(sseEvent({ type: 'builder_start', feature_id: feature.featureId, description: feature.description }))
+          for (let round = 1; round <= MAX_ROUNDS; round++) {
+            // ── Builder ────────────────────────────────────────────────
+            push(sseEvent({ type: 'builder_start', feature_id: feature.featureId, description: feature.description, round }))
 
-          let builderOutput: BuilderOutput
-          try {
-            const raw = await callLLM({
-              providerType,
-              apiKey: userRecord.anthropicApiKey!,
-              model: userRecord.anthropicModel,
-              baseUrl: userRecord.anthropicBaseUrl,
-              system: BUILDER_SYSTEM_PROMPT,
-              prompt: buildBuilderPrompt(feature, criteria, project.name),
-              maxTokens: 1024,
-            })
-            builderOutput = JSON.parse(stripFences(raw)) as BuilderOutput
-          } catch {
-            builderOutput = {
-              plan: '实现方案解析失败，将使用默认方案继续',
-              selfAssessment: { criteria_results: [], notes: '' },
+            let builderOutput: BuilderOutput
+            try {
+              const raw = await callLLM({
+                providerType,
+                apiKey: userRecord.anthropicApiKey!,
+                model: userRecord.anthropicModel,
+                baseUrl: userRecord.anthropicBaseUrl,
+                system: BUILDER_SYSTEM_PROMPT,
+                prompt: buildBuilderPrompt(feature, criteria, project.name, prevQAReason || undefined),
+                maxTokens: 1024,
+              })
+              builderOutput = JSON.parse(stripFences(raw)) as BuilderOutput
+            } catch {
+              builderOutput = {
+                plan: '实现方案解析失败，将使用默认方案继续',
+                selfAssessment: { criteria_results: [], notes: '' },
+              }
+            }
+
+            push(sseEvent({
+              type: 'builder_result',
+              feature_id: feature.featureId,
+              report: builderOutput.plan,
+              selfAssessment: builderOutput.selfAssessment,
+              round,
+            }))
+
+            // ── QA ──────────────────────────────────────────────────────
+            push(sseEvent({ type: 'qa_start', feature_id: feature.featureId, description: feature.description, round }))
+
+            let qaOutput: QAOutput
+            try {
+              const raw = await callLLM({
+                providerType,
+                apiKey: userRecord.anthropicApiKey!,
+                model: userRecord.anthropicModel,
+                baseUrl: userRecord.anthropicBaseUrl,
+                system: QA_SYSTEM_PROMPT,
+                prompt: buildQAPrompt(feature, criteria, builderOutput.plan),
+                maxTokens: 1024,
+              })
+              qaOutput = JSON.parse(stripFences(raw)) as QAOutput
+            } catch {
+              qaOutput = {
+                criteria_results: [],
+                scores: { functional: 0, data_correctness: 0, ux: 0, visual: 0 },
+                passes: false,
+                reason: 'QA 评估解析失败',
+              }
+            }
+
+            finalBuilderOutput = builderOutput
+            finalQAOutput = qaOutput
+
+            if (qaOutput.passes) break
+
+            // QA 未通过且还有剩余轮次 → 发送重试事件
+            if (round < MAX_ROUNDS) {
+              prevQAReason = qaOutput.reason
+              push(sseEvent({
+                type: 'qa_fail_retry',
+                feature_id: feature.featureId,
+                round,
+                reason: qaOutput.reason,
+                scores: qaOutput.scores,
+              }))
             }
           }
 
+          // 保存最终结果
+          const passes = finalQAOutput!.passes
           await prisma.feature.update({
             where: { id: feature.id },
-            data: { buildReport: JSON.stringify(builderOutput) },
-          })
-          push(sseEvent({
-            type: 'builder_result',
-            feature_id: feature.featureId,
-            report: builderOutput.plan,
-            selfAssessment: builderOutput.selfAssessment,
-          }))
-
-          // ── QA ───────────────────────────────────────────────────────
-          push(sseEvent({ type: 'qa_start', feature_id: feature.featureId, description: feature.description }))
-
-          let qaOutput: QAOutput
-          try {
-            const raw = await callLLM({
-              providerType,
-              apiKey: userRecord.anthropicApiKey!,
-              model: userRecord.anthropicModel,
-              baseUrl: userRecord.anthropicBaseUrl,
-              system: QA_SYSTEM_PROMPT,
-              prompt: buildQAPrompt(feature, criteria, builderOutput.plan),
-              maxTokens: 1024,
-            })
-            qaOutput = JSON.parse(stripFences(raw)) as QAOutput
-          } catch {
-            qaOutput = {
-              criteria_results: [],
-              scores: { functional: 0, data_correctness: 0, ux: 0, visual: 0 },
-              passes: false,
-              reason: 'QA 评估解析失败',
-            }
-          }
-
-          const passes = qaOutput.passes
-          await prisma.feature.update({
-            where: { id: feature.id },
-            data: { qaReport: JSON.stringify(qaOutput), passes },
+            data: {
+              buildReport: JSON.stringify(finalBuilderOutput),
+              qaReport: JSON.stringify(finalQAOutput),
+              passes,
+            },
           })
           if (passes) passedFeatureIds.add(feature.id)
 
@@ -231,8 +258,8 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
             feature_id: feature.featureId,
             passes,
             description: feature.description,
-            errorMessage: passes ? undefined : qaOutput.reason,
-            scores: qaOutput.scores,
+            errorMessage: passes ? undefined : finalQAOutput!.reason,
+            scores: finalQAOutput!.scores,
           }))
         }
 
