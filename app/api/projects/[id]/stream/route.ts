@@ -190,9 +190,17 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
           // schema 生成失败不阻断构建流程
         }
       } catch (err) {
-        // 推送错误消息
+        // 推送错误消息并将项目状态标记为 failed（Feature 038/039）
         const message = err instanceof Error ? err.message : '未知错误'
         push(sseEvent({ type: 'error', message }))
+        try {
+          await prisma.project.update({
+            where: { id: projectId },
+            data: { status: 'failed' },
+          })
+        } catch {
+          // 状态回写失败不阻断响应
+        }
       } finally {
         controller.close()
       }

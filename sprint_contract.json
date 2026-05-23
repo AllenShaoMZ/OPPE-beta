@@ -1,85 +1,70 @@
 {
   "features": [
     {
-      "feature_id": "031",
-      "description": "用户可以在 Dashboard 或工具详情页对工具进行重命名，修改后立即生效并同步显示",
+      "feature_id": "037",
+      "description": "用户在构建失败时能看到具体的错误原因，并能区分是 QA 校验失败还是系统异常",
       "acceptance_criteria": [
-        "Dashboard 项目卡片上有铅笔图标按钮，点击后弹出重命名对话框，包含当前名称的预填输入框",
-        "输入新名称后点击「确认」，调用 PATCH /api/projects/[id]（body: { name }），卡片名称立即更新",
-        "输入为空时「确认」按钮禁用，不可提交",
-        "工具详情页 /tools/[id] 顶部的标题也反映最新名称（刷新后）",
+        "BuildProgress 系统错误面板标题改为「系统异常」（而非「构建中断」）",
+        "QA 校验失败条目仍显示「验证失败 ✗」标签，和系统异常面板视觉上可区分",
         "npx tsc --noEmit 零错误"
       ],
-      "out_of_scope": [
-        "工具详情页内联编辑（点击标题直接改）",
-        "实时同步（不刷新就更新其他 tab）"
-      ],
-      "builder_self_assessment": {
-        "criteria_results": [
-          { "criterion": "Dashboard 项目卡片上有铅笔图标按钮，点击后弹出重命名对话框，包含当前名称的预填输入框", "result": "pass" },
-          { "criterion": "输入新名称后点击「确认」，调用 PATCH /api/projects/[id]（body: { name }），卡片名称立即更新", "result": "pass" },
-          { "criterion": "输入为空时「确认」按钮禁用，不可提交", "result": "pass" },
-          { "criterion": "工具详情页 /tools/[id] 顶部的标题也反映最新名称（刷新后）", "result": "pass" },
-          { "criterion": "npx tsc --noEmit 零错误", "result": "pass" }
-        ],
-        "notes": "新建 app/dashboard/RenameProjectButton.tsx：铅笔图标按钮 + Modal 对话框，调用已有 PATCH /api/projects/[id]。Dashboard page.tsx 在卡片悬浮菜单中加入重命名和删除并排。API 已支持 name 字段更新。"
-      }
+      "out_of_scope": ["在错误面板中显示堆栈信息"],
+      "builder_self_assessment": null
     },
     {
-      "feature_id": "032",
-      "description": "用户可以删除工具及其全部关联数据，删除前需通过确认对话框二次确认",
+      "feature_id": "038",
+      "description": "用户可以对构建失败的项目一键重新触发完整构建",
       "acceptance_criteria": [
-        "DELETE /api/projects/[id] 事务中包含 ToolRecord 和 ToolSchema 的删除",
-        "确认对话框文案提及「全部数据记录也会一并删除」",
+        "build/page.tsx 在 status=completed 且有 passes=false 功能时，或 status=failed 时，显示「重新构建全部」按钮",
+        "点击按钮调用 POST /api/projects/[id]/rebuild，然后重新加载页面进入 building 状态",
+        "stream/route.ts catch 块将 project.status 更新为 failed",
         "npx tsc --noEmit 零错误"
       ],
-      "out_of_scope": ["在工具详情页添加独立删除按钮"],
-      "builder_self_assessment": {
-        "criteria_results": [
-          { "criterion": "DELETE /api/projects/[id] 事务中包含 ToolRecord 和 ToolSchema 的删除", "result": "pass" },
-          { "criterion": "确认对话框文案提及「全部数据记录也会一并删除」", "result": "pass" },
-          { "criterion": "npx tsc --noEmit 零错误", "result": "pass" }
-        ],
-        "notes": "修复 route.ts DELETE 处理器：在 $transaction 中补全 toolRecord.deleteMany 和 toolSchema.deleteMany，顺序为 ToolRecord → ToolSchema → Feature → BuildLog → Project（满足外键约束）。更新 DeleteProjectButton 确认文案。"
-      }
+      "out_of_scope": ["选择性部分重建"],
+      "builder_self_assessment": null
     },
     {
-      "feature_id": "033",
-      "description": "用户可以在工具详情页顶部查看工具的元信息，包括生成时间、功能数量和数据记录总数",
+      "feature_id": "039",
+      "description": "用户在 Dashboard 项目卡片上能直观看到每个项目当前的构建状态角标",
       "acceptance_criteria": [
-        "/tools/[id] 标题卡片内显示功能数量和数据记录总数",
-        "数据记录总数通过 _count.toolRecords 从数据库查询",
+        "Dashboard statusLabel 新增 failed → 「构建失败」，statusColor 新增 failed → 红色",
+        "failed 状态卡片边框高亮为红色（区别于普通灰色边框）",
         "npx tsc --noEmit 零错误"
       ],
-      "out_of_scope": ["实时更新（页面加载时的静态展示即满足需求）"],
-      "builder_self_assessment": {
-        "criteria_results": [
-          { "criterion": "/tools/[id] 标题卡片内显示功能数量和数据记录总数", "result": "pass" },
-          { "criterion": "数据记录总数通过 _count.toolRecords 从数据库查询", "result": "pass" },
-          { "criterion": "npx tsc --noEmit 零错误", "result": "pass" }
-        ],
-        "notes": "修改 tools/[projectId]/page.tsx：include toolSchema 时加 _count.toolRecords；在标题卡片底部加元信息行展示功能数量和记录总数。"
-      }
+      "out_of_scope": ["动态轮询状态更新"],
+      "builder_self_assessment": null
     },
     {
-      "feature_id": "034",
-      "description": "用户可以对已有工具重新触发 Builder 构建，新版本构建完成后覆盖原工具，工具链接不变",
+      "feature_id": "040",
+      "description": "用户在构建完成后能看到本次构建的总耗时统计",
       "acceptance_criteria": [
-        "POST /api/projects/[id]/rebuild 将所有 Feature.passes 重置为 false，并将项目 status 设为 building",
-        "不允许在 status=building 时调用 rebuild（返回 400）",
-        "/tools/[id] 页面顶部有「重新构建」按钮，点击确认后调用 rebuild API 并跳转到 /projects/[id]/build",
+        "BuildProgress 收到 done 事件时，在完成横幅内显示「构建耗时：X 秒」（客户端计时）",
         "npx tsc --noEmit 零错误"
       ],
-      "out_of_scope": ["部分功能重建（选择性重建属于 feature 048）"],
-      "builder_self_assessment": {
-        "criteria_results": [
-          { "criterion": "POST /api/projects/[id]/rebuild 将所有 Feature.passes 重置为 false，并将项目 status 设为 building", "result": "pass" },
-          { "criterion": "不允许在 status=building 时调用 rebuild（返回 400）", "result": "pass" },
-          { "criterion": "/tools/[id] 页面顶部有「重新构建」按钮，点击确认后调用 rebuild API 并跳转到 /projects/[id]/build", "result": "pass" },
-          { "criterion": "npx tsc --noEmit 零错误", "result": "pass" }
-        ],
-        "notes": "新建 app/api/projects/[id]/rebuild/route.ts：POST 端点，事务中执行 feature.updateMany passes=false + buildLog.create + project.update status=building。新建 tools/[projectId]/RebuildButton.tsx Client 组件，调用 rebuild API 后跳转构建页。"
-      }
+      "out_of_scope": ["将耗时持久化到数据库"],
+      "builder_self_assessment": null
+    },
+    {
+      "feature_id": "041",
+      "description": "用户在 Dashboard 上能看到构建失败的项目卡片高亮提示，并可直接从卡片跳转至错误详情",
+      "acceptance_criteria": [
+        "failed 状态项目卡片有红色左边框或红色 border，视觉上与正常卡片区分",
+        "点击 failed 卡片跳转至 /projects/[id]/build（而非 /projects/[id]）",
+        "npx tsc --noEmit 零错误"
+      ],
+      "out_of_scope": ["卡片上显示具体的错误消息文本"],
+      "builder_self_assessment": null
+    },
+    {
+      "feature_id": "042",
+      "description": "用户在触发重新构建前能看到上一次构建的失败摘要，帮助其决策是否重新构建",
+      "acceptance_criteria": [
+        "/tools/[id] 的「重新构建」按钮旁边展示「上次构建：X 个功能失败」（通过 Feature.passes=false 计数）",
+        "失败数为 0 时不显示失败摘要",
+        "npx tsc --noEmit 零错误"
+      ],
+      "out_of_scope": ["显示耗时（需 schema 变更，超出本 Sprint 范围）"],
+      "builder_self_assessment": null
     }
   ]
 }

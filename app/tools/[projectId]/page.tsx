@@ -23,18 +23,21 @@ export default async function ToolPage({ params }: ToolPageProps) {
   }
 
   const userId = parseInt(session.user.id as string, 10)
-  const project = await prisma.project.findFirst({
-    where: { id: projectIdNum, userId },
-    include: {
-      features: {
-        where: { passes: true },
-        orderBy: { priority: 'asc' },
+  const [project, failedCount] = await Promise.all([
+    prisma.project.findFirst({
+      where: { id: projectIdNum, userId },
+      include: {
+        features: {
+          where: { passes: true },
+          orderBy: { priority: 'asc' },
+        },
+        toolSchema: {
+          include: { _count: { select: { toolRecords: true } } },
+        },
       },
-      toolSchema: {
-        include: { _count: { select: { toolRecords: true } } },
-      },
-    },
-  })
+    }),
+    prisma.feature.count({ where: { projectId: projectIdNum, passes: false } }),
+  ])
 
   if (!project) {
     notFound()
@@ -60,6 +63,11 @@ export default async function ToolPage({ params }: ToolPageProps) {
             <span className="text-gray-900 font-semibold">OPPE</span>
           </div>
           <div className="flex items-center gap-2">
+            {failedCount > 0 && (
+              <span className="text-xs text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-1.5">
+                上次构建：{failedCount} 个功能失败
+              </span>
+            )}
             <RebuildButton projectId={projectIdNum} />
             <CopyLinkButton />
           </div>

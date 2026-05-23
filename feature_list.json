@@ -604,7 +604,7 @@
     "steps": [
       "打开某个构建失败项目的构建页面 /projects/[id]/build，观察 BuildProgress 组件，预期：显示带颜色标识的错误信息区块，QA 失败显示「质量校验未通过：<具体原因>」，系统错误显示「系统错误：<错误描述>」，两类错误使用不同图标和颜色区分"
     ],
-    "passes": false
+    "passes": true
   },
   {
     "id": "038",
@@ -617,7 +617,7 @@
     "steps": [
       "打开构建失败项目的构建页面 /projects/[id]/build，点击「重新构建」按钮，预期：按钮变为加载态，后端将该项目所有 Feature 的 passes 字段重置为 false，随即重新触发 Builder+QA SSE 流程，BuildProgress 组件恢复初始进度并开始实时滚动输出"
     ],
-    "passes": false
+    "passes": true
   },
   {
     "id": "039",
@@ -630,7 +630,7 @@
     "steps": [
       "打开 Dashboard 页面 /dashboard，观察项目卡片右上角，预期：构建中的项目显示蓝色「构建中」角标并有动态脉冲动画，已完成的项目显示绿色「已完成」角标，构建失败的项目显示红色「失败」角标，未开始构建的项目不显示角标"
     ],
-    "passes": false
+    "passes": true
   },
   {
     "id": "040",
@@ -644,7 +644,7 @@
     "steps": [
       "打开一个正在构建的项目页面 /projects/[id]/build，等待构建流程结束，预期：BuildProgress 组件底部出现「构建完成，总耗时 X 分 X 秒」的汇总信息，耗时从用户触发构建或重新构建时开始计算至最后一个 Feature QA 通过时结束"
     ],
-    "passes": false
+    "passes": true
   },
   {
     "id": "041",
@@ -657,7 +657,7 @@
     "steps": [
       "打开 Dashboard 页面 /dashboard，找到状态为「失败」的项目卡片，预期：卡片边框呈红色高亮，卡片内显示「查看错误」链接，点击后跳转至 /projects/[id]/build 并自动滚动到错误信息区块"
     ],
-    "passes": false
+    "passes": true
   },
   {
     "id": "042",
@@ -671,7 +671,7 @@
     "steps": [
       "打开构建失败项目的构建页面 /projects/[id]/build，预期：「重新构建」按钮上方显示一个摘要卡片，内容包含上次构建失败的功能数量、失败原因分类（QA 失败 N 条 / 系统错误 N 条）以及上次构建耗时，摘要卡片在重新构建开始后自动隐藏"
     ],
-    "passes": false
+    "passes": true
   },
   {
     "id": "043",

@@ -13,6 +13,7 @@ const statusLabel: Record<string, string> = {
   planned: '已规划',
   building: '构建中',
   completed: '已完成',
+  failed: '构建失败',
 }
 
 const statusColor: Record<string, string> = {
@@ -21,6 +22,7 @@ const statusColor: Record<string, string> = {
   planned: 'bg-indigo-100 text-indigo-600',
   building: 'bg-yellow-100 text-yellow-700',
   completed: 'bg-green-100 text-green-700',
+  failed: 'bg-red-100 text-red-700',
 }
 
 export default async function DashboardPage() {
@@ -66,8 +68,10 @@ export default async function DashboardPage() {
             {projects.map((project) => (
               <div key={project.id} className="relative group">
                 <Link
-                  href={`/projects/${project.id}`}
-                  className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm hover:shadow-md transition-shadow block"
+                  href={project.status === 'failed' ? `/projects/${project.id}/build` : `/projects/${project.id}`}
+                  className={`rounded-xl border bg-white p-5 shadow-sm hover:shadow-md transition-shadow block ${
+                    project.status === 'failed' ? 'border-red-300' : 'border-gray-200'
+                  }`}
                 >
                   <div className="flex items-start justify-between gap-2 mb-2">
                     <h2 className="text-base font-semibold text-gray-900 truncate flex-1">

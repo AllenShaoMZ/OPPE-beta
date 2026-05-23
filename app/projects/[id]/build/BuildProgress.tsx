@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { SSEMessage } from '@/types'
 
 interface BuildProgressProps {
@@ -16,20 +16,19 @@ export default function BuildProgress({ projectId, totalFeatures }: BuildProgres
   const [messages, setMessages] = useState<string[]>([])
   const [done, setDone] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  // Feature 025：SSE 连接前显示「正在连接...」占位
   const [connecting, setConnecting] = useState(true)
-  // 每条 feature 的 QA 状态，key 为 featureId
   const [qaStatusMap, setQAStatusMap] = useState<Map<string, QAStatus>>(new Map())
-  // 当前正在 QA 验证的功能描述
   const [currentQADesc, setCurrentQADesc] = useState<string | null>(null)
-  // Feature 023：各 feature 的失败原因
   const [errorMessages, setErrorMessages] = useState<Record<string, string>>({})
-  // Feature 023：展开状态（featureId → 是否展开）
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({})
+  // Feature 040：客户端计时
+  const [elapsedSec, setElapsedSec] = useState<number | null>(null)
+  const startTimeRef = useRef<number>(0)
 
   useEffect(() => {
     // 建立 SSE 连接
     const es = new EventSource(`/api/projects/${projectId}/stream`)
+    startTimeRef.current = Date.now()
 
     es.onmessage = (event: MessageEvent) => {
       // 收到第一条消息，连接已建立
@@ -63,6 +62,7 @@ export default function BuildProgress({ projectId, totalFeatures }: BuildProgres
             setErrorMessages((prev) => ({ ...prev, [data.feature_id]: data.errorMessage as string }))
           }
         } else if (data.type === 'done') {
+          setElapsedSec(Math.round((Date.now() - startTimeRef.current) / 1000))
           setDone(true)
           es.close()
         } else if (data.type === 'error') {
@@ -216,7 +216,7 @@ export default function BuildProgress({ projectId, totalFeatures }: BuildProgres
               <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
             </svg>
             <div>
-              <p className="text-sm font-semibold text-red-700">构建中断</p>
+              <p className="text-sm font-semibold text-red-700">系统异常</p>
               <p className="text-sm text-red-600 mt-0.5">{error}</p>
             </div>
           </div>
@@ -240,6 +240,7 @@ export default function BuildProgress({ projectId, totalFeatures }: BuildProgres
           </div>
           <p className="text-sm text-green-600 ml-7 mb-3">
             共构建 {total} 个功能，全部验证通过
+            {elapsedSec !== null && <span className="ml-2 text-green-500">· 构建耗时 {elapsedSec} 秒</span>}
           </p>
           <a
             href={`/tools/${projectId}`}

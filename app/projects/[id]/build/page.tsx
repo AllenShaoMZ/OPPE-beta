@@ -3,6 +3,7 @@ import { redirect, notFound } from 'next/navigation'
 import { prisma } from '@/lib/prisma'
 import BuildProgress from './BuildProgress'
 import RetryButton from './RetryButton'
+import RebuildAllButton from './RebuildAllButton'
 
 interface BuildPageProps {
   params: Promise<{ id: string }>
@@ -63,17 +64,23 @@ export default async function BuildPage({ params }: BuildPageProps) {
     notFound()
   }
 
+  const hasFailedFeatures = project.features.some((f) => !f.passes)
+  const showRebuildAll = project.status === 'failed' || (project.status === 'completed' && hasFailedFeatures)
+
   return (
     <div className="min-h-screen bg-gray-50">
       <header className="bg-white border-b border-gray-200">
-        <div className="max-w-5xl mx-auto px-4 py-4 flex items-center min-w-0">
-          <a
-            href={`/projects/${projectId}`}
-            className="text-sm text-gray-500 hover:text-gray-700 transition-colors mr-4 shrink-0"
-          >
-            ← 返回
-          </a>
-          <span className="text-gray-900 font-semibold truncate">OPPE</span>
+        <div className="max-w-5xl mx-auto px-4 py-4 flex items-center justify-between min-w-0">
+          <div className="flex items-center min-w-0">
+            <a
+              href={`/projects/${projectId}`}
+              className="text-sm text-gray-500 hover:text-gray-700 transition-colors mr-4 shrink-0"
+            >
+              ← 返回
+            </a>
+            <span className="text-gray-900 font-semibold truncate">OPPE</span>
+          </div>
+          {showRebuildAll && <RebuildAllButton projectId={projectId} />}
         </div>
       </header>
 
@@ -82,6 +89,8 @@ export default async function BuildPage({ params }: BuildPageProps) {
         <div className={`rounded-xl border shadow-sm p-6 mb-6 flex items-center gap-4 ${
           project.status === 'completed'
             ? 'bg-green-50 border-green-200'
+            : project.status === 'failed'
+            ? 'bg-red-50 border-red-200'
             : 'bg-white border-blue-200'
         }`}>
           <div className="shrink-0">
@@ -106,6 +115,16 @@ export default async function BuildPage({ params }: BuildPageProps) {
                   d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"
                 />
               </svg>
+            ) : project.status === 'failed' ? (
+              <svg
+                className="h-8 w-8 text-red-500"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                strokeWidth={2}
+              >
+                <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+              </svg>
             ) : (
               <svg
                 className="h-8 w-8 text-green-600"
@@ -119,14 +138,26 @@ export default async function BuildPage({ params }: BuildPageProps) {
             )}
           </div>
           <div>
-            <h1 className={`text-base font-semibold ${project.status === 'completed' ? 'text-green-800' : 'text-gray-900'}`}>
+            <h1 className={`text-base font-semibold ${
+              project.status === 'completed' ? 'text-green-800'
+              : project.status === 'failed' ? 'text-red-700'
+              : 'text-gray-900'
+            }`}>
               {project.status === 'building'
                 ? 'Builder Agent 正在构建功能...'
+                : project.status === 'failed'
+                ? '构建失败'
                 : '构建完成！🎉'}
             </h1>
-            <p className={`text-sm mt-0.5 ${project.status === 'completed' ? 'text-green-700' : 'text-gray-500'}`}>
+            <p className={`text-sm mt-0.5 ${
+              project.status === 'completed' ? 'text-green-700'
+              : project.status === 'failed' ? 'text-red-600'
+              : 'text-gray-500'
+            }`}>
               {project.status === 'completed'
                 ? `共 ${project.features.length} 个功能，全部验证通过 · ${project.name}`
+                : project.status === 'failed'
+                ? `构建过程中发生系统异常 · ${project.name}`
                 : project.name}
             </p>
           </div>
