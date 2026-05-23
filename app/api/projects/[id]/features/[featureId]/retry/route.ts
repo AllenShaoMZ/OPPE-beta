@@ -4,17 +4,23 @@ import { prisma } from '@/lib/prisma'
 import { callLLM } from '@/lib/ai'
 import type { ProviderType } from '@/lib/ai'
 import { BUILDER_SYSTEM_PROMPT, QA_SYSTEM_PROMPT } from '@/lib/prompts'
+import type { BuilderSelfAssessment } from '@/types'
+import fs from 'fs'
+import path from 'path'
 
 interface RouteParams {
   params: Promise<{ id: string; featureId: string }>
 }
 
+interface GeneratedFile {
+  path: string
+  content: string
+}
+
 interface BuilderOutput {
+  files: GeneratedFile[]
   plan: string
-  selfAssessment: {
-    criteria_results: Array<{ criterion: string; result: string; note?: string }>
-    notes: string
-  }
+  selfAssessment: BuilderSelfAssessment
 }
 
 interface QAOutput {
@@ -26,6 +32,33 @@ interface QAOutput {
 
 function stripFences(raw: string) {
   return raw.replace(/^```json\s*/i, '').replace(/^```\s*/i, '').replace(/\s*```$/i, '').trim()
+}
+
+function safePath(base: string, rel: string): string | null {
+  const normalized = path.normalize(rel).replace(/\\/g, '/')
+  if (normalized.startsWith('..') || path.isAbsolute(normalized)) return null
+  return path.join(base, normalized)
+}
+
+function readProjectFiles(dir: string, base = ''): GeneratedFile[] {
+  const result: GeneratedFile[] = []
+  try {
+    const entries = fs.readdirSync(dir, { withFileTypes: true })
+    for (const entry of entries) {
+      if (entry.name.startsWith('.')) continue
+      const rel = base ? `${base}/${entry.name}` : entry.name
+      const full = path.join(dir, entry.name)
+      if (entry.isDirectory()) {
+        result.push(...readProjectFiles(full, rel))
+      } else if (entry.isFile()) {
+        try {
+          const content = fs.readFileSync(full, 'utf-8')
+          result.push({ path: rel, content: content.slice(0, 6000) })
+        } catch { /* skip */ }
+      }
+    }
+  } catch { /* dir doesn't exist yet */ }
+  return result
 }
 
 // POST /api/projects/[id]/features/[featureId]/retry
@@ -56,34 +89,43 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     return NextResponse.json({ error: '请先在设置中填写 API Key' }, { status: 400 })
   }
 
-  const feature = await prisma.feature.findFirst({
-    where: { projectId, featureId },
-  })
+  const feature = await prisma.feature.findFirst({ where: { projectId, featureId } })
   if (!feature) return NextResponse.json({ error: '功能不存在' }, { status: 404 })
   if (feature.passes) return NextResponse.json({ error: '该功能已通过验证，无需重试' }, { status: 400 })
 
   const providerType = (userRecord.aiProviderType ?? 'anthropic') as ProviderType
   const criteria = JSON.parse(feature.acceptanceCriteria ?? '[]') as string[]
   const steps = JSON.parse(feature.steps ?? '[]') as string[]
+  const outputDir = (project as { outputDirectory?: string | null }).outputDirectory ?? null
 
-  // 上次 QA 失败原因（作为 Builder 重试提示）
+  // 上次 QA 失败原因
   let prevQAReason = ''
   try {
     const prevQA = JSON.parse(feature.qaReport ?? '{}') as { reason?: string }
     prevQAReason = prevQA.reason ?? ''
   } catch {}
 
+  // Read existing project files for Builder context
+  const existingFiles = outputDir ? readProjectFiles(outputDir) : []
+
+  const fileContext =
+    existingFiles.length > 0
+      ? ['当前已有文件：', ...existingFiles.map((f) => `--- ${f.path} ---\n${f.content}`)]
+      : ['当前还没有任何文件（这是第一个功能，请生成完整的初始 index.html）']
+
   const builderPrompt = [
     `工具名称：${project.name}`,
     ``,
-    `功能描述：${feature.description}`,
+    `本次需实现的功能：${feature.description}`,
     ``,
     `操作步骤：`,
     ...steps.map((s, i) => `${i + 1}. ${s}`),
     ``,
     `验收标准：`,
     ...criteria.map((c, i) => `${i + 1}. ${c}`),
-    ...(prevQAReason ? [``, `上次 QA 失败原因（本次需要针对性改进）：`, prevQAReason] : []),
+    ``,
+    ...fileContext,
+    ...(prevQAReason ? [``, `上次 QA 失败原因（本次必须针对性修复）：`, prevQAReason] : []),
   ].join('\n')
 
   // Builder LLM call
@@ -96,22 +138,41 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       baseUrl: userRecord.anthropicBaseUrl,
       system: BUILDER_SYSTEM_PROMPT,
       prompt: builderPrompt,
-      maxTokens: 1024,
+      maxTokens: 4096,
     })
     builderOutput = JSON.parse(stripFences(raw)) as BuilderOutput
+    if (!Array.isArray(builderOutput.files)) builderOutput.files = []
   } catch {
-    builderOutput = { plan: '实现方案解析失败', selfAssessment: { criteria_results: [], notes: '' } }
+    builderOutput = { files: [], plan: '实现方案解析失败', selfAssessment: { criteria_results: [], notes: '' } }
   }
 
-  // QA LLM call
+  // Write generated files to disk
+  const writtenFiles: GeneratedFile[] = []
+  if (outputDir && builderOutput.files.length > 0) {
+    for (const file of builderOutput.files) {
+      const dest = safePath(outputDir, file.path)
+      if (!dest) continue
+      try {
+        fs.mkdirSync(path.dirname(dest), { recursive: true })
+        fs.writeFileSync(dest, file.content, 'utf-8')
+        writtenFiles.push(file)
+      } catch { /* skip */ }
+    }
+  }
+
+  // QA evaluates actual code (written files, or all existing files if nothing was written)
+  const qaFiles = writtenFiles.length > 0 ? writtenFiles : (outputDir ? readProjectFiles(outputDir) : [])
   const qaPrompt = [
     `功能描述：${feature.description}`,
     ``,
     `验收标准：`,
     ...criteria.map((c, i) => `${i + 1}. ${c}`),
     ``,
-    `Builder 的实现方案：`,
-    builderOutput.plan,
+    `Builder 的实现说明：${builderOutput.plan}`,
+    ``,
+    ...(qaFiles.length > 0
+      ? ['Builder 生成/修改的文件内容：', ...qaFiles.map((f) => `--- ${f.path} ---\n${f.content}`)]
+      : []),
   ].join('\n')
 
   let qaOutput: QAOutput
@@ -149,5 +210,6 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     scores: qaOutput.scores,
     reason: qaOutput.reason,
     plan: builderOutput.plan,
+    filesWritten: writtenFiles.map((f) => f.path),
   })
 }
