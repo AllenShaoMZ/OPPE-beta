@@ -22,7 +22,8 @@ export async function middleware(req: NextRequest) {
   if (
     !isLoggedIn &&
     (pathname.startsWith('/dashboard') ||
-      pathname.startsWith('/projects'))
+      pathname.startsWith('/projects') ||
+      pathname.startsWith('/settings'))
   ) {
     return NextResponse.redirect(new URL('/login', req.url))
   }
@@ -31,5 +32,5 @@ export async function middleware(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/register', '/login', '/dashboard/:path*', '/projects/:path*'],
+  matcher: ['/register', '/login', '/dashboard/:path*', '/projects/:path*', '/settings/:path*'],
 }

@@ -51,6 +51,12 @@ export default async function DashboardPage() {
             <span className="text-sm text-gray-700 truncate max-w-[140px] sm:max-w-none">
               {session.user.email}
             </span>
+            <a
+              href="/settings"
+              className="text-sm text-gray-500 hover:text-gray-700 border border-gray-200 rounded-lg px-3 py-1.5 ml-2 hover:bg-gray-50 transition-colors"
+            >
+              设置
+            </a>
             <LogoutButton />
           </div>
         </div>

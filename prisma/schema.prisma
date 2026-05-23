@@ -12,9 +12,12 @@ model User {
   name      String
   email     String    @unique
   password  String
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
-  projects  Project[]
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  anthropicApiKey  String?
+  anthropicModel   String?
+  anthropicBaseUrl String?
+  projects         Project[]
 }
 
 model Project {

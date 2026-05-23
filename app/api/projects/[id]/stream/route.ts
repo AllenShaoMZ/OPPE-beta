@@ -2,7 +2,7 @@ import { NextRequest } from 'next/server'
 import { auth } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { sseEvent } from '@/lib/sse'
-import { anthropic, ANTHROPIC_MODEL } from '@/lib/anthropic'
+import { createAnthropicClient } from '@/lib/anthropic'
 import type { ToolSchema } from '@/types'
 
 interface RouteParams {
@@ -64,6 +64,24 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
 
   // userId 所有权校验
   const userId = parseInt(session.user.id as string, 10)
+
+  // 检查用户是否已配置 Anthropic API Key
+  const userRecord = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { anthropicApiKey: true, anthropicModel: true, anthropicBaseUrl: true },
+  })
+  if (!userRecord?.anthropicApiKey) {
+    return new Response(JSON.stringify({ error: '请先在设置中填写 API Key' }), {
+      status: 400,
+      headers: { 'Content-Type': 'application/json' },
+    })
+  }
+  const { client: anthropic, model: ANTHROPIC_MODEL } = createAnthropicClient({
+    apiKey: userRecord.anthropicApiKey,
+    model: userRecord.anthropicModel,
+    baseUrl: userRecord.anthropicBaseUrl,
+  })
+
   const project = await prisma.project.findFirst({
     where: { id: projectId, userId },
     include: {

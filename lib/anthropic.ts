@@ -6,3 +6,15 @@ export const anthropic = new Anthropic({
 })
 
 export const ANTHROPIC_MODEL = process.env.ANTHROPIC_MODEL ?? 'claude-sonnet-4-6'
+
+export function createAnthropicClient(config: {
+  apiKey: string
+  model?: string | null
+  baseUrl?: string | null
+}): { client: Anthropic; model: string } {
+  const client = new Anthropic({
+    apiKey: config.apiKey,
+    ...(config.baseUrl ? { baseURL: config.baseUrl } : {}),
+  })
+  return { client, model: config.model?.trim() || ANTHROPIC_MODEL }
+}
