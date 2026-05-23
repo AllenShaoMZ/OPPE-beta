@@ -680,7 +680,7 @@
     "dependencies": [],
     "description": "用户能在工具数据记录页面点击列头对数据按该字段进行升序或降序排序",
     "steps": "打开 /tools/[toolId]/records 页面，点击任意列头，数据按该列升序排列，再次点击同一列头，数据切换为降序排列",
-    "passes": false
+    "passes": true
   },
   {
     "id": "044",
@@ -691,7 +691,7 @@
     ],
     "description": "用户能在工具数据记录页面通过关键词输入框在前端实时过滤筛选匹配的数据记录",
     "steps": "打开 /tools/[toolId]/records 页面，在搜索框输入关键词，记录列表实时只显示包含该关键词的行，清空输入后恢复全部记录",
-    "passes": false
+    "passes": true
   },
   {
     "id": "045",
@@ -702,7 +702,7 @@
     ],
     "description": "用户能将当前工具的全部数据记录一键导出为 CSV 文件并下载到本地",
     "steps": "打开 /tools/[toolId]/records 页面，点击「导出 CSV」按钮，浏览器自动下载包含所有字段和记录的 CSV 文件",
-    "passes": false
+    "passes": true
   },
   {
     "id": "046",
@@ -713,7 +713,7 @@
     ],
     "description": "用户能在工具数据记录页面批量勾选多条记录并一次性将其删除",
     "steps": "打开 /tools/[toolId]/records 页面，勾选一条或多条记录的复选框，点击「批量删除」按钮，确认后所选记录从列表中移除并从数据库中删除",
-    "passes": false
+    "passes": true
   },
   {
     "id": "047",
@@ -722,7 +722,7 @@
     "dependencies": [],
     "description": "用户能在 Dashboard 的项目卡片上直接看到该工具已收集的数据记录总条数",
     "steps": "打开 /dashboard 页面，查看任意工具卡片，卡片上显示该工具的数据记录总条数数值，条数为 0 时显示 0",
-    "passes": false
+    "passes": true
   },
   {
     "id": "048",

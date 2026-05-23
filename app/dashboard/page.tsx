@@ -37,6 +37,9 @@ export default async function DashboardPage() {
   const projects = await prisma.project.findMany({
     where: { userId },
     orderBy: { createdAt: 'desc' },
+    include: {
+      _count: { select: { toolRecords: true } },
+    },
   })
 
   return (
@@ -88,6 +91,11 @@ export default async function DashboardPage() {
                   <p className="text-xs text-gray-400">
                     {new Date(project.createdAt).toLocaleDateString('zh-CN')}
                   </p>
+                  {project._count.toolRecords > 0 && (
+                    <p className="text-xs text-gray-400 mt-1">
+                      {project._count.toolRecords} 条记录
+                    </p>
+                  )}
                 </Link>
                 {/* 管理操作（悬浮时显示在卡片右上角） */}
                 <div className="absolute top-2 right-2 flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
