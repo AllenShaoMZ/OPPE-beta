@@ -61,7 +61,7 @@ export interface ToolSchema {
 export type SSEMessage =
   | { type: 'progress'; message: string }
   | { type: 'done'; feature_id: string }
-  | { type: 'error'; message: string }
+  | { type: 'error'; message: string; code?: string; retryable?: boolean }
   | { type: 'builder_start'; feature_id: string; description: string; round: number }
   | { type: 'builder_result'; feature_id: string; report: string; selfAssessment: BuilderSelfAssessment; round: number }
   | { type: 'qa_start'; feature_id: string; description: string; round: number }

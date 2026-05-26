@@ -2,7 +2,7 @@ import { NextRequest } from 'next/server'
 import { auth } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { sseEvent } from '@/lib/sse'
-import { callLLM } from '@/lib/ai'
+import { callLLM, AgentError } from '@/lib/ai'
 import type { ProviderType } from '@/lib/ai'
 import { decryptApiKey } from '@/lib/crypto'
 import { BUILDER_SYSTEM_PROMPT, QA_SYSTEM_PROMPT } from '@/lib/prompts'
@@ -68,11 +68,29 @@ function stripFences(raw: string): string {
   return raw.replace(/^```json\s*/i, '').replace(/^```\s*/i, '').replace(/\s*```$/i, '').trim()
 }
 
-// Sanitize a relative file path to prevent path traversal
+// Allowed file extensions the Builder may write
+const ALLOWED_EXTENSIONS = new Set([
+  '.html', '.css', '.js', '.mjs', '.cjs',
+  '.json', '.ts', '.tsx', '.jsx',
+  '.md', '.txt', '.svg', '.xml',
+])
+
+// Sanitize a relative file path: prevent traversal and restrict to allowed extensions
 function safePath(base: string, rel: string): string | null {
   const normalized = path.normalize(rel).replace(/\\/g, '/')
   if (normalized.startsWith('..') || path.isAbsolute(normalized)) return null
+  const ext = path.extname(normalized).toLowerCase()
+  if (!ALLOWED_EXTENSIONS.has(ext)) return null
   return path.join(base, normalized)
+}
+
+// Validate that outputDirectory is a safe absolute path (not the fs root or suspiciously short)
+function isSafeOutputDir(dir: string): boolean {
+  if (!path.isAbsolute(dir)) return false
+  const normalized = path.normalize(dir)
+  // Reject root-level paths and very short paths (e.g. "/" "C:\\" "C:/")
+  const parts = normalized.split(path.sep).filter(Boolean)
+  return parts.length >= 2
 }
 
 // Read existing project files (skip .oppe-build/ and hidden dirs)
@@ -207,7 +225,9 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
   }
 
   const features = project.features
-  const outputDir = (project as { outputDirectory?: string | null }).outputDirectory ?? null
+  const rawOutputDir = (project as { outputDirectory?: string | null }).outputDirectory ?? null
+  // Reject outputDirectory if it's not a safe absolute path
+  const outputDir = rawOutputDir && isSafeOutputDir(rawOutputDir) ? rawOutputDir : null
   const passedFeatureIds = new Set<number>()
   const MAX_ROUNDS = 3
 
@@ -458,8 +478,11 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
           push(sseEvent({ type: 'schema_error', message: schemaMsg }))
         }
       } catch (err) {
+        const isAgentErr = err instanceof AgentError
         const message = err instanceof Error ? err.message : '未知错误'
-        push(sseEvent({ type: 'error', message }))
+        const code = isAgentErr ? err.code : 'UNKNOWN'
+        const retryable = isAgentErr ? err.retryable : false
+        push(sseEvent({ type: 'error', message, code, retryable }))
         // 构建失败时同样清理 artifact 目录，避免磁盘残留
         if (buildArtifactDir) {
           try { fs.rmSync(buildArtifactDir, { recursive: true, force: true }) } catch { /* non-critical */ }

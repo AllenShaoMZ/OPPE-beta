@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { auth } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
-import { callLLM } from '@/lib/ai'
+import { callLLM, AgentError } from '@/lib/ai'
 import type { ProviderType } from '@/lib/ai'
 import { decryptApiKey } from '@/lib/crypto'
 
@@ -206,7 +206,10 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       data: { status: 'pending' },
     })
 
+    const isAgentErr = error instanceof AgentError
     const errorMessage = error instanceof Error ? error.message : 'Unknown error'
-    return NextResponse.json({ error: errorMessage }, { status: 500 })
+    const code = isAgentErr ? error.code : 'UNKNOWN'
+    const retryable = isAgentErr ? error.retryable : false
+    return NextResponse.json({ error: errorMessage, code, retryable }, { status: 500 })
   }
 }
