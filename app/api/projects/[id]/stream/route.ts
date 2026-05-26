@@ -4,6 +4,7 @@ import { prisma } from '@/lib/prisma'
 import { sseEvent } from '@/lib/sse'
 import { callLLM } from '@/lib/ai'
 import type { ProviderType } from '@/lib/ai'
+import { decryptApiKey } from '@/lib/crypto'
 import { BUILDER_SYSTEM_PROMPT, QA_SYSTEM_PROMPT } from '@/lib/prompts'
 import type { ToolSchema, BuilderSelfAssessment } from '@/types'
 import fs from 'fs'
@@ -173,17 +174,14 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
 
   const userId = parseInt(session.user.id as string, 10)
 
-  const userRecord = await prisma.user.findUnique({
-    where: { id: userId },
-    select: { anthropicApiKey: true, anthropicModel: true, anthropicBaseUrl: true, aiProviderType: true },
-  })
-  if (!userRecord?.anthropicApiKey) {
-    return new Response(JSON.stringify({ error: '请先在设置中填写 API Key' }), {
+  const activeConfig = await prisma.lLMConfig.findFirst({ where: { userId, isActive: true } })
+  if (!activeConfig) {
+    return new Response(JSON.stringify({ error: '请先在设置中配置并激活一个 LLM 配置' }), {
       status: 400,
       headers: { 'Content-Type': 'application/json' },
     })
   }
-  const providerType = (userRecord.aiProviderType ?? 'anthropic') as ProviderType
+  const providerType = activeConfig.providerType as ProviderType
 
   const project = await prisma.project.findFirst({
     where: { id: projectId, userId },
@@ -219,9 +217,11 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
         controller.enqueue(new TextEncoder().encode(chunk))
       }
 
+      // 声明在 try 外，catch 里可访问以便失败时清理
+      let buildArtifactDir: string | null = null
+
       try {
         // 若有输出目录，准备 .oppe-build 子目录
-        let buildArtifactDir: string | null = null
         if (outputDir) {
           buildArtifactDir = path.join(outputDir, '.oppe-build')
           fs.mkdirSync(buildArtifactDir, { recursive: true })
@@ -246,9 +246,9 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
             try {
               const raw = await callLLM({
                 providerType,
-                apiKey: userRecord.anthropicApiKey!,
-                model: userRecord.anthropicModel,
-                baseUrl: userRecord.anthropicBaseUrl,
+                apiKey: decryptApiKey(activeConfig.apiKey),
+                model: activeConfig.model,
+                baseUrl: activeConfig.baseUrl,
                 system: BUILDER_SYSTEM_PROMPT,
                 prompt: buildCodeBuilderPrompt(feature, criteria, project.name, existingFiles, prevQAReason || undefined),
                 maxTokens: 4096,
@@ -312,9 +312,9 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
             try {
               const raw = await callLLM({
                 providerType,
-                apiKey: userRecord.anthropicApiKey!,
-                model: userRecord.anthropicModel,
-                baseUrl: userRecord.anthropicBaseUrl,
+                apiKey: decryptApiKey(activeConfig.apiKey),
+                model: activeConfig.model,
+                baseUrl: activeConfig.baseUrl,
                 system: QA_SYSTEM_PROMPT,
                 prompt: buildCodeQAPrompt(feature, criteria, qaFiles, builderOutput.plan),
                 maxTokens: 1024,
@@ -439,9 +439,9 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
           const featuresText = passedFeatures.map((f) => `- ${f.description}`).join('\n')
           const raw = await callLLM({
             providerType,
-            apiKey: userRecord.anthropicApiKey!,
-            model: userRecord.anthropicModel,
-            baseUrl: userRecord.anthropicBaseUrl,
+            apiKey: decryptApiKey(activeConfig.apiKey),
+            model: activeConfig.model,
+            baseUrl: activeConfig.baseUrl,
             system: SCHEMA_BUILDER_PROMPT,
             prompt: `工具名称：${project.name}\n已实现的功能：\n${featuresText}`,
             maxTokens: 2048,
@@ -453,12 +453,17 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
             create: { projectId, schema: JSON.stringify(parsed) },
             update: { schema: JSON.stringify(parsed) },
           })
-        } catch {
-          // schema 生成失败不阻断构建流程
+        } catch (schemaErr) {
+          const schemaMsg = schemaErr instanceof Error ? schemaErr.message : 'ToolSchema 生成失败'
+          push(sseEvent({ type: 'schema_error', message: schemaMsg }))
         }
       } catch (err) {
         const message = err instanceof Error ? err.message : '未知错误'
         push(sseEvent({ type: 'error', message }))
+        // 构建失败时同样清理 artifact 目录，避免磁盘残留
+        if (buildArtifactDir) {
+          try { fs.rmSync(buildArtifactDir, { recursive: true, force: true }) } catch { /* non-critical */ }
+        }
         try {
           await prisma.project.update({
             where: { id: projectId },

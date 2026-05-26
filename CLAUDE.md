@@ -20,7 +20,12 @@ npx playwright test tests/                    # Run all tests
 npx playwright test tests/foo.spec.ts         # Single test file
 
 # Environment setup (run at session start)
-bash init.sh
+# Cross-platform (Windows / macOS / Linux) — recommended:
+npm run init
+
+# Platform-specific alternatives:
+bash init.sh        # macOS / Linux / WSL
+.\init.ps1          # Windows PowerShell
 ```
 
 ## Architecture

@@ -3,6 +3,7 @@ import { auth } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { z } from 'zod'
 import OpenAI from 'openai'
+import { decryptApiKey } from '@/lib/crypto'
 
 const ANTHROPIC_STATIC_MODELS = [
   'claude-opus-4-7',
@@ -33,18 +34,16 @@ export async function POST(req: NextRequest) {
 
   let { providerType, apiKey, baseUrl } = parsed.data
 
-  // If caller sent a placeholder, use the saved key from DB
+  // If caller sent a placeholder, use the active LLMConfig from DB
   if (!apiKey || apiKey === '__use_saved__') {
     const userId = parseInt(session.user.id as string, 10)
-    const user = await prisma.user.findUnique({
-      where: { id: userId },
-      select: { anthropicApiKey: true, anthropicBaseUrl: true },
-    })
-    if (!user?.anthropicApiKey) {
-      return NextResponse.json({ error: '请先保存 API Key 后再获取模型列表' }, { status: 400 })
+    const activeConfig = await prisma.lLMConfig.findFirst({ where: { userId, isActive: true } })
+    if (!activeConfig) {
+      return NextResponse.json({ error: '请先在设置中配置并激活一个 LLM 配置' }, { status: 400 })
     }
-    apiKey = user.anthropicApiKey
-    if (!baseUrl) baseUrl = user.anthropicBaseUrl ?? undefined
+    apiKey = decryptApiKey(activeConfig.apiKey)
+    if (!baseUrl) baseUrl = activeConfig.baseUrl ?? undefined
+    providerType = activeConfig.providerType as 'anthropic' | 'openai'
   }
 
   if (providerType === 'anthropic') {
@@ -70,7 +69,12 @@ export async function POST(req: NextRequest) {
       .sort()
     return NextResponse.json({ models })
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Failed to fetch models'
+    const raw = err instanceof Error ? err.message : 'Failed to fetch models'
+    // Many relay/proxy services don't implement the /models endpoint
+    const is404 = raw.includes('404') || raw.includes('Not Found')
+    const message = is404
+      ? '该 Provider 不支持自动获取模型列表，请在上方手动输入模型名称'
+      : raw
     return NextResponse.json({ error: message }, { status: 502 })
   }
 }

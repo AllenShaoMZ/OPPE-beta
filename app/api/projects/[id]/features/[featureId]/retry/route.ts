@@ -76,24 +76,21 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
 
   const userId = parseInt(session.user.id as string, 10)
 
-  const [project, userRecord] = await Promise.all([
+  const [project, activeConfig] = await Promise.all([
     prisma.project.findFirst({ where: { id: projectId, userId } }),
-    prisma.user.findUnique({
-      where: { id: userId },
-      select: { anthropicApiKey: true, anthropicModel: true, anthropicBaseUrl: true, aiProviderType: true },
-    }),
+    prisma.lLMConfig.findFirst({ where: { userId, isActive: true } }),
   ])
 
   if (!project) return NextResponse.json({ error: '项目不存在' }, { status: 404 })
-  if (!userRecord?.anthropicApiKey) {
-    return NextResponse.json({ error: '请先在设置中填写 API Key' }, { status: 400 })
+  if (!activeConfig) {
+    return NextResponse.json({ error: '请先在设置中配置并激活一个 LLM 配置' }, { status: 400 })
   }
 
   const feature = await prisma.feature.findFirst({ where: { projectId, featureId } })
   if (!feature) return NextResponse.json({ error: '功能不存在' }, { status: 404 })
   if (feature.passes) return NextResponse.json({ error: '该功能已通过验证，无需重试' }, { status: 400 })
 
-  const providerType = (userRecord.aiProviderType ?? 'anthropic') as ProviderType
+  const providerType = activeConfig.providerType as ProviderType
   const criteria = JSON.parse(feature.acceptanceCriteria ?? '[]') as string[]
   const steps = JSON.parse(feature.steps ?? '[]') as string[]
   const outputDir = (project as { outputDirectory?: string | null }).outputDirectory ?? null
@@ -133,9 +130,9 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
   try {
     const raw = await callLLM({
       providerType,
-      apiKey: userRecord.anthropicApiKey!,
-      model: userRecord.anthropicModel,
-      baseUrl: userRecord.anthropicBaseUrl,
+      apiKey: activeConfig.apiKey,
+      model: activeConfig.model,
+      baseUrl: activeConfig.baseUrl,
       system: BUILDER_SYSTEM_PROMPT,
       prompt: builderPrompt,
       maxTokens: 4096,
@@ -179,9 +176,9 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
   try {
     const raw = await callLLM({
       providerType,
-      apiKey: userRecord.anthropicApiKey!,
-      model: userRecord.anthropicModel,
-      baseUrl: userRecord.anthropicBaseUrl,
+      apiKey: activeConfig.apiKey,
+      model: activeConfig.model,
+      baseUrl: activeConfig.baseUrl,
       system: QA_SYSTEM_PROMPT,
       prompt: qaPrompt,
       maxTokens: 1024,

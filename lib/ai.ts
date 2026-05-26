@@ -8,14 +8,6 @@ const DEFAULT_MODEL: Record<ProviderType, string> = {
   openai: 'gpt-4o',
 }
 
-// OAuth/session tokens (freemodel fe_oa_*, Claude Code sk-ant-oauth*, sk-ant-sid*) require
-// Authorization: Bearer, not x-api-key. Anthropic SDK uses authToken param for Bearer.
-function isOAuthToken(key: string): boolean {
-  return key.startsWith('fe_oa_') ||
-    /^sk-ant-oauth/i.test(key) ||
-    /^sk-ant-sid/i.test(key)
-}
-
 // For OpenAI-compatible providers, the baseURL must point to the versioned path.
 // If the user entered just the domain (e.g. https://api.freemodel.dev), append /v1.
 function normalizeBaseUrl(url: string | null | undefined, providerType: ProviderType): string | undefined {
@@ -49,9 +41,7 @@ export async function callLLM(config: {
 
   if (providerType === 'anthropic') {
     const client = new Anthropic({
-      // OAuth/session tokens (fe_oa_*, sk-ant-oauth*, sk-ant-sid*) need Bearer auth.
-      // Standard API keys (sk-ant-api*) use x-api-key.
-      ...(isOAuthToken(apiKey) ? { authToken: apiKey } : { apiKey }),
+      apiKey,
       ...(resolvedBaseUrl ? { baseURL: resolvedBaseUrl } : {}),
     })
     const msg = await client.messages.create(
@@ -63,8 +53,8 @@ export async function callLLM(config: {
       },
       signal ? { signal } : undefined
     )
-    const block = msg.content[0]
-    if (block.type !== 'text') throw new Error('Unexpected Anthropic response type')
+    const block = msg.content.find((b) => b.type === 'text')
+    if (!block || block.type !== 'text') throw new Error('Unexpected Anthropic response type')
     return block.text
   }
 

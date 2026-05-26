@@ -113,11 +113,17 @@ oppe/
 | 框架 | `next` (v14) | 全栈框架 |
 | 语言 | `typescript` | 类型系统 |
 | UI | `tailwindcss` | 样式 |
-| UI | `shadcn/ui` 系列组件 | UI 组件库 |
+| UI | `tw-animate-css` | Tailwind 动画工具类 |
+| UI | `shadcn/ui` 系列组件 | UI 组件库（`shadcn`、`class-variance-authority`、`clsx`、`tailwind-merge`） |
+| UI | `@base-ui/react` | 无障碍原语组件（Dialog 等） |
+| UI | `lucide-react` | 图标库 |
 | 数据库 | `prisma` | Prisma CLI（schema 定义和迁移管理） |
 | 数据库 | `@prisma/client` | Prisma 客户端（数据库查询） |
 | 认证 | `next-auth` (v5) | 用户认证 |
+| 认证 | `bcryptjs` + `@types/bcryptjs` | 密码哈希（Credentials Provider 必需，纯 JS 实现无 native addon） |
+| 认证 | `@auth/prisma-adapter` | NextAuth Prisma 适配器（当前备用，实际使用 JWT 模式） |
 | AI | `@anthropic-ai/sdk` | Anthropic API |
+| AI | `openai` | OpenAI 兼容协议（用于 DeepSeek、Moonshot、Groq 等） |
 | 测试 | `@playwright/test` | 端到端测试 |
 | 工具 | `zod` | 数据验证 |
 | 工具 | `date-fns` | 日期处理 |

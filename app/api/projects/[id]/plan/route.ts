@@ -3,6 +3,7 @@ import { auth } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { callLLM } from '@/lib/ai'
 import type { ProviderType } from '@/lib/ai'
+import { decryptApiKey } from '@/lib/crypto'
 
 const PLANNER_SYSTEM_PROMPT = `你是 OPPE 产品的 Planner Agent。你的目标是把用户对工具的一句话或几句话描述，展开为一份完整、可执行的产品功能规格，输出格式为严格的 JSON，供后续 Builder Agent 逐条实现、QA Agent 逐条验证。
 
@@ -129,15 +130,12 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     return NextResponse.json({ error: 'Project has no description' }, { status: 400 })
   }
 
-  // 检查用户是否已配置 Anthropic API Key
-  const userRecord = await prisma.user.findUnique({
-    where: { id: userId },
-    select: { anthropicApiKey: true, anthropicModel: true, anthropicBaseUrl: true, aiProviderType: true },
-  })
-  if (!userRecord?.anthropicApiKey) {
-    return NextResponse.json({ error: '请先在设置中填写 API Key' }, { status: 400 })
+  // 检查用户是否已配置激活的 LLM 配置
+  const activeConfig = await prisma.lLMConfig.findFirst({ where: { userId, isActive: true } })
+  if (!activeConfig) {
+    return NextResponse.json({ error: '请先在设置中配置并激活一个 LLM 配置' }, { status: 400 })
   }
-  const providerType = (userRecord.aiProviderType ?? 'anthropic') as ProviderType
+  const providerType = activeConfig.providerType as ProviderType
 
   // 将项目状态更新为规划中
   await prisma.project.update({
@@ -148,9 +146,9 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
   try {
     const rawText = await callLLM({
       providerType,
-      apiKey: userRecord.anthropicApiKey,
-      model: userRecord.anthropicModel,
-      baseUrl: userRecord.anthropicBaseUrl,
+      apiKey: decryptApiKey(activeConfig.apiKey),
+      model: activeConfig.model,
+      baseUrl: activeConfig.baseUrl,
       system: PLANNER_SYSTEM_PROMPT,
       prompt: project.description,
       maxTokens: 4096,

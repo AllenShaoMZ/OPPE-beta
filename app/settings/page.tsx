@@ -3,7 +3,7 @@ import { redirect } from 'next/navigation'
 import { prisma } from '@/lib/prisma'
 import Link from 'next/link'
 import ProfileSection from './ProfileSection'
-import ModelConfigSection from './ModelConfigSection'
+import LLMConfigSection from './LLMConfigSection'
 
 export default async function SettingsPage() {
   const session = await auth()
@@ -14,7 +14,7 @@ export default async function SettingsPage() {
   const userId = parseInt(session.user.id as string, 10)
   const user = await prisma.user.findUnique({
     where: { id: userId },
-    select: { name: true, email: true, anthropicApiKey: true, anthropicModel: true, anthropicBaseUrl: true, aiProviderType: true },
+    select: { name: true, email: true },
   })
   if (!user) redirect('/login')
 
@@ -41,14 +41,9 @@ export default async function SettingsPage() {
         <section className="bg-white rounded-xl border border-gray-200 shadow-sm p-6">
           <h2 className="text-base font-semibold text-gray-900 mb-2">大模型配置</h2>
           <p className="text-sm text-gray-500 mb-6">
-            选择 AI 提供商并填写 API Key，规划和构建功能将使用您配置的模型。
+            管理您的 AI 模型配置，支持多条配置，选择一条激活后即可用于规划和构建。
           </p>
-          <ModelConfigSection
-            hasApiKey={!!user.anthropicApiKey}
-            initialModel={user.anthropicModel ?? ''}
-            initialBaseUrl={user.anthropicBaseUrl ?? ''}
-            initialProviderType={(user.aiProviderType ?? 'anthropic') as 'anthropic' | 'openai'}
-          />
+          <LLMConfigSection />
         </section>
       </main>
     </div>

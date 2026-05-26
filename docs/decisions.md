@@ -103,11 +103,12 @@ OPPE 需要用户认证来区分不同用户的工具和任务数据。初期本
 
 ### 后果
 
-- 认证配置集中在 `auth.ts`（项目根目录），Session 策略使用 `database` 模式。
-- 使用 Prisma Adapter 将用户、Session、Account 存储在自有数据库。
-- OAuth Provider 初期仅接入 GitHub，后续按需扩展。
-- 所有需要认证的路由在 `middleware.ts` 中统一保护，不在页面组件内单独判断。
-- 不引入 Clerk 或其他第三方认证 SaaS。
+- 认证配置集中在 `lib/auth.ts`，Session 策略使用 **JWT** 模式（非 database 模式）。
+- 使用 **Credentials Provider**（邮箱 + bcryptjs 密码哈希），不使用 Prisma Adapter。
+- User 表手动管理（`app/api/register/route.ts`），不依赖 NextAuth 自动建表。
+- `middleware.ts` 使用 `next-auth/jwt` 的 `getToken()` 做路由保护，规避 bcryptjs 在 Edge Runtime 不可用的问题。
+- 所有需要认证的 API 路由调用 `auth()` 获取 session，页面组件通过 Server Component 直接获取。
+- 不引入 Clerk 或其他第三方认证 SaaS；OAuth Provider（GitHub 等）留作后续扩展。
 
 ---
 
@@ -211,11 +212,11 @@ OPPE 的核心功能是调用 Anthropic Claude API 实现 Agent 逻辑（Planner
 
 ### 后果
 
-- AI 调用逻辑封装在 `lib/ai/` 目录下，统一管理 Anthropic 客户端实例。
-- 使用 SDK 的 `stream()` 方法获取流式响应，直接转发给 SSE 连接。
-- 不引入 Python 运行时，不使用 LangChain Python 版；如需高层抽象，考虑 Vercel AI SDK（TypeScript）。
-- Anthropic API Key 通过环境变量 `ANTHROPIC_API_KEY` 注入，不硬编码。
-- Agent 提示词（System Prompt）以 TypeScript 常量形式管理，位于 `lib/ai/prompts/`。
+- AI 调用逻辑封装在 `lib/ai.ts`，通过 `callLLM()` 统一入口支持 Anthropic 和 OpenAI 兼容协议。
+- 不使用 SDK 流式接口，统一使用非流式调用后通过 SSE 推送进度事件。
+- 不引入 Python 运行时，不使用 LangChain Python 版。
+- **API Key 存储方式（已更新）**：用户可在 `/settings` 页面添加多组 LLM 配置，Key 保存在数据库 `LLMConfig` 表；环境变量方式仍作为兼容保留，但推荐使用设置页配置。支持的 Provider 包括 Anthropic、OpenAI 兼容协议（DeepSeek、Moonshot、Groq、豆包、Gemini 等）。
+- Agent 提示词（System Prompt）以 TypeScript 常量形式管理，位于 `lib/prompts.ts`。
 
 ---
 
@@ -247,8 +248,8 @@ OPPE 的核心用户流程（提交需求 → Agent 执行 → 查看结果）�
 
 ### 后果
 
-- E2E 测试文件放在 `e2e/` 目录，使用 `.spec.ts` 后缀。
-- Playwright 配置文件为项目根目录的 `playwright.config.ts`，默认测试 Chromium；CI 中启用全浏览器矩阵。
+- E2E 测试文件放在 `tests/` 目录（非 `e2e/`），使用 `.spec.ts` 后缀。
+- Playwright 配置文件为项目根目录的 `playwright.config.ts`，默认测试 Chromium；`webServer` 当前未配置，需手动先启动 `npm run dev`。
 - 不引入 Cypress；组件级测试若有需要，使用 Vitest + Testing Library 补充（独立于 E2E）。
 - 测试中涉及 AI API 调用时，通过 Playwright 的网络拦截（`page.route()`）Mock 响应，避免 E2E 测试产生真实 API 费用。
 - CI 流水线中 E2E 测试在 `next build && next start` 后执行，而非开发服务器。

@@ -69,3 +69,4 @@ export type SSEMessage =
   | { type: 'qa_result'; feature_id: string; passes: boolean; description: string; errorMessage?: string; scores?: { functional: number; data_correctness: number; ux: number; visual: number } }
   | { type: 'file_write'; feature_id: string; path: string }
   | { type: 'file_cleanup'; output_directory: string; removed: number }
+  | { type: 'schema_error'; message: string }
