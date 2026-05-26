@@ -58,6 +58,41 @@ export interface ToolSchema {
   stats: StatConfig[]
 }
 
+// ── Elicitor Agent types ─────────────────────────────────────────────────────
+
+export interface ElicitQuestion {
+  id: string
+  text: string
+  multi_select: boolean
+  options: string[]
+  has_other: boolean
+}
+
+export interface ElicitAnswer {
+  question_id: string
+  selected: string[]
+  other_text?: string
+}
+
+export interface ElicitRound {
+  questions: ElicitQuestion[]
+  answers: ElicitAnswer[]
+}
+
+export interface ElicitRequest {
+  initial_description: string
+  rounds: ElicitRound[]
+}
+
+export interface ElicitResponse {
+  status: 'needs_more' | 'complete'
+  summary_so_far: string
+  questions?: ElicitQuestion[]
+  structured_requirements?: string
+}
+
+// ── SSE messages ─────────────────────────────────────────────────────────────
+
 export type SSEMessage =
   | { type: 'progress'; message: string }
   | { type: 'done'; feature_id: string }
