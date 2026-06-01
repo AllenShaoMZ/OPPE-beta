@@ -1,4 +1,16 @@
 [2026-06-01]
+角色：Builder
+完成功能：构建完成后按技术栈生成使用手册
+技术细节：
+  - build/page.tsx 新增 ManualCard 组件，按 vanilla / nextjs / vite 三种技术栈展示不同的本地打开步骤
+  - 命令以仿终端黑底绿字（bg-gray-900 + text-green-300）展示
+  - BuildProgress.tsx 添加 techStack prop，done 区域展示简化版使用手册
+  - 使用手册在构建页的「工具已就绪」卡片下方和 BuildProgress 完成区域内均可见
+遇到问题：无
+下一步建议：实际创建一个 vanilla 项目跑完整流程验证使用手册显示效果
+当前可运行状态：✅ 正常（tsc --noEmit 零错误，git push origin main 已完成）
+---
+[2026-06-01]
 角色：主 Agent（诊断修复）
 完成功能：修复构建 QA 验证反复失败的 6 个根因
 技术细节：
