@@ -141,7 +141,7 @@ function buildCodeBuilderPrompt(
   criteria: string[],
   toolName: string,
   existingFiles: GeneratedFile[],
-  prevQAReason?: string
+  prevQA?: { reason: string; criteria_results: Array<{ criterion: string; result: string; reason: string }> }
 ): string {
   const steps = JSON.parse(feature.steps) as string[]
   const fileContext =
@@ -151,6 +151,18 @@ function buildCodeBuilderPrompt(
           ...existingFiles.map((f) => `--- ${f.path} ---\n${f.content}`),
         ]
       : ['当前还没有任何文件（这是第一个功能，请生成完整的初始 index.html）']
+
+  const prevQABlock = prevQA
+    ? [
+        ``,
+        `上次 QA 验证失败，以下是逐条验收标准的结果（本次必须针对性修复）：`,
+        ...prevQA.criteria_results.map(
+          (cr) => `- [${cr.result === 'pass' ? '✅' : '❌'}] ${cr.criterion} — ${cr.reason}`
+        ),
+        ``,
+        `总评：${prevQA.reason}`,
+      ]
+    : []
 
   return [
     `工具名称：${toolName}`,
@@ -164,9 +176,7 @@ function buildCodeBuilderPrompt(
     ...criteria.map((c, i) => `${i + 1}. ${c}`),
     ``,
     ...fileContext,
-    ...(prevQAReason
-      ? [``, `上次 QA 失败原因（本次必须针对性修复）：`, prevQAReason]
-      : []),
+    ...prevQABlock,
   ].join('\n')
 }
 
@@ -174,8 +184,19 @@ function buildCodeQAPrompt(
   feature: { description: string },
   criteria: string[],
   generatedFiles: GeneratedFile[],
-  builderPlan: string
+  builderPlan: string,
+  selfAssessment?: BuilderSelfAssessment
 ): string {
+  const selfAssessmentBlock = selfAssessment?.criteria_results?.length
+    ? [
+        ``,
+        `Builder 自评（每条验收标准的自我检查）：`,
+        ...selfAssessment.criteria_results.map(
+          (cr) => `- [${cr.result}] ${cr.criterion} — ${(cr as { note?: string }).note ?? ''}`
+        ),
+      ]
+    : []
+
   return [
     `功能描述：${feature.description}`,
     ``,
@@ -186,6 +207,7 @@ function buildCodeQAPrompt(
     ``,
     `Builder 生成/修改的文件内容：`,
     ...generatedFiles.map((f) => `--- ${f.path} ---\n${f.content}`),
+    ...selfAssessmentBlock,
   ].join('\n')
 }
 
@@ -268,7 +290,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
 
         for (const feature of features) {
           const criteria = JSON.parse(feature.acceptanceCriteria ?? '[]') as string[]
-          let prevQAReason = ''
+          let prevQA: QAOutput | null = null
           let finalBuilderOutput: BuilderOutput | null = null
           let finalQAOutput: QAOutput | null = null
 
@@ -287,7 +309,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
                 model: activeConfig.model,
                 baseUrl: activeConfig.baseUrl,
                 system: getBuilderPrompt(project.techStack ?? 'vanilla'),
-                prompt: buildCodeBuilderPrompt(feature, criteria, project.name, existingFiles, prevQAReason || undefined),
+                prompt: buildCodeBuilderPrompt(feature, criteria, project.name, existingFiles, prevQA ?? undefined),
                 maxTokens: 8192,
                 signal: AbortSignal.timeout(120_000),
               })
@@ -368,14 +390,16 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
                   apiKey: decryptApiKey(activeConfig.apiKey),
                   model: activeConfig.model,
                   baseUrl: activeConfig.baseUrl,
-                  system: getQAPrompt(project.techStack ?? 'vanilla'),
+                  system: getQAPrompt(project.techStack ?? 'vanilla', true),
                   prompt: buildEvidenceQAPrompt(
                     feature.description,
                     criteria,
                     evidence,
-                    builderOutput.plan
+                    builderOutput.plan,
+                    builderOutput.selfAssessment
                   ),
-                  maxTokens: 1024,
+                  maxTokens: 4096,
+                  signal: AbortSignal.timeout(120_000),
                 })
                 qaOutput = JSON.parse(stripFences(raw)) as QAOutput
               } catch {
@@ -397,8 +421,9 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
                   model: activeConfig.model,
                   baseUrl: activeConfig.baseUrl,
                   system: getQAPrompt(project.techStack ?? 'vanilla'),
-                  prompt: buildCodeQAPrompt(feature, criteria, qaFiles, builderOutput.plan),
-                  maxTokens: 1024,
+                  prompt: buildCodeQAPrompt(feature, criteria, qaFiles, builderOutput.plan, builderOutput.selfAssessment),
+                  maxTokens: 4096,
+                  signal: AbortSignal.timeout(120_000),
                 })
                 qaOutput = JSON.parse(stripFences(raw)) as QAOutput
               } catch {
@@ -431,7 +456,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
 
             // QA 未通过且还有剩余轮次
             if (round < MAX_ROUNDS) {
-              prevQAReason = qaOutput.reason
+              prevQA = qaOutput
               push(sseEvent({
                 type: 'qa_fail_retry',
                 feature_id: feature.featureId,

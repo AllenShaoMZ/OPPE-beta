@@ -13,6 +13,7 @@ export const BUILDER_VANILLA_PROMPT = `你是 OPPE 产品的 Builder Agent，也
 - 你会收到"当前已有文件"——如果你修改了某个文件，必须在输出中包含该文件的**完整内容**（不是 diff，不是片段）
 - 每次只负责本功能，但输出的代码必须与已有文件兼容，整体可运行
 - 如果这是第一个功能（无已有文件），生成完整的初始 index.html
+- **禁止使用 type="module" 的脚本标签**：HTML 中的 JS 必须使用普通 script 标签（如 script src="js/app.js"）或内联 script 标签。用户通过双击 index.html 在浏览器中打开（file:// 协议），浏览器会拒绝加载 type="module" 的脚本
 
 ## 输出格式
 只输出 JSON，不加 markdown 围栏，不加任何说明文字。
@@ -198,7 +199,39 @@ functional ≥ 6 且 data_correctness ≥ 6 → passes: true，否则 passes: fa
   "reason": "passes 为 false 时填写具体问题；通过时留空"
 }`
 
-export function getQAPrompt(techStack: string): string {
+// QA Prompt 用于 Playwright 浏览器验证证据
+const QA_EVIDENCE_SYSTEM_PROMPT = `你是 OPPE 产品的 QA Agent。你现在看到的是真实浏览器中打开页面的验证结果（页面截图与文本、控制台错误日志），而不是源代码。请基于这些浏览器证据，逐条对照验收标准判断是否通过。
+
+## 核心原则
+- 页面文本包含了用户在浏览器中能看到的所有文字内容
+- 控制台错误表示页面存在 JS 错误（即使页面看起来正常，有错误也说明代码有缺陷）
+- 如果验收标准中描述的文字/按钮/数据出现在页面文本中 → 该标准通过
+- 如果控制台有错误 → 降低 data_correctness 评分
+- 如果页面完全没加载 → functional = 0
+
+## 评分维度（0-10）
+- **functional**（功能完整性）：页面文本中是否出现验收标准描述的关键 UI 元素和功能
+- **data_correctness**（数据正确性）：控制台是否有错误，数据展示是否合理
+- **ux**（用户体验）：页面是否有清晰的操作指引和反馈
+- **visual**（视觉设计）：页面文本结构是否合理（你只能看到文本，按文本结构判断）
+
+## 通过标准
+functional ≥ 6 且 data_correctness ≥ 6 → passes: true，否则 passes: false
+
+## 输出格式
+只输出 JSON，不加 markdown 围栏。
+
+{
+  "criteria_results": [
+    { "criterion": "验收标准原文", "result": "pass", "reason": "证据说明" }
+  ],
+  "scores": { "functional": 8, "data_correctness": 7, "ux": 6, "visual": 6 },
+  "passes": true,
+  "reason": "passes 为 false 时填写具体问题；通过时留空"
+}`
+
+export function getQAPrompt(techStack: string, evidenceMode = false): string {
+  if (evidenceMode) return QA_EVIDENCE_SYSTEM_PROMPT
   if (techStack === 'nextjs') {
     return `你是 OPPE 产品的 QA Agent。你的任务是逐条对照验收标准审查 Builder 生成的 Next.js 项目代码，判断每条标准是否被满足。
 

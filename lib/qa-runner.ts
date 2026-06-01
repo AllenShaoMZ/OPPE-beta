@@ -41,10 +41,17 @@ export async function runBrowserCheck(urlOrFile: string): Promise<QARunnerResult
   let page: Page | null = null
 
   try {
-    browser = await chromium.launch({ headless: true })
+    // file:// 协议需要放宽安全策略，否则 localStorage / JS 模块 / fetch 会被阻止
+    const isFileProtocol = !urlOrFile.startsWith('http://') && !urlOrFile.startsWith('https://')
+    browser = await chromium.launch({
+      headless: true,
+      args: isFileProtocol ? ['--allow-file-access-from-files'] : [],
+    })
 
     const context = await browser.newContext({
       viewport: { width: 1280, height: 720 },
+      // file:// 不需要 CORS 检查
+      bypassCSP: isFileProtocol,
     })
 
     page = await context.newPage()
@@ -71,8 +78,9 @@ export async function runBrowserCheck(urlOrFile: string): Promise<QARunnerResult
       targetUrl = `file:///${absPath.replace(/\\/g, '/')}`
     }
 
+    // file:// 协议下 networkidle 永远不会触发，用 domcontentloaded
     await page.goto(targetUrl, {
-      waitUntil: 'networkidle',
+      waitUntil: isFileProtocol ? 'domcontentloaded' : 'networkidle',
       timeout: 15_000,
     })
 
@@ -123,7 +131,8 @@ export function buildEvidenceQAPrompt(
   featureDescription: string,
   criteria: string[],
   evidence: QARunnerResult,
-  builderPlan: string
+  builderPlan: string,
+  selfAssessment?: { criteria_results: Array<{ criterion: string; result: string; note?: string }>; notes: string }
 ): string {
   const evidenceBlock = evidence.loaded
     ? [
@@ -143,6 +152,16 @@ export function buildEvidenceQAPrompt(
       ].join('\n')
     : `## 浏览器验证失败\n页面未能加载：${evidence.loadError}`
 
+  const selfAssessmentBlock = selfAssessment?.criteria_results?.length
+    ? [
+        ``,
+        `Builder 自评（每条验收标准的自我检查）：`,
+        ...selfAssessment.criteria_results.map(
+          (cr) => `- [${cr.result}] ${cr.criterion} — ${cr.note ?? ''}`
+        ),
+      ]
+    : []
+
   return [
     `功能描述：${featureDescription}`,
     ``,
@@ -152,6 +171,7 @@ export function buildEvidenceQAPrompt(
     `Builder 的实现说明：${builderPlan}`,
     ``,
     evidenceBlock,
+    ...selfAssessmentBlock,
     ``,
     `请基于以上浏览器实际验证结果，逐条判断验收标准是否通过。`,
     `注意：你现在看到的是真实浏览器中的页面状态，而不是源代码文本。`,

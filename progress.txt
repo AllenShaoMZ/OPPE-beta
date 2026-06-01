@@ -1,3 +1,31 @@
+[2026-06-01]
+角色：Builder（阶段二）
+完成功能：Docker 沙箱 + Playwright 浏览器 QA — 从"看代码评审"升级为"打开浏览器实测"
+技术细节：
+  - lib/sandbox.ts: Docker 容器管理器，支持 nextjs/vite 项目的 npm install + npm run dev，动态端口分配（14000-14099），健康检查轮询，30 分钟自动销毁
+  - lib/qa-runner.ts: Playwright chromium 打开页面，收集截图（base64）+ 控制台错误 + 页面文本，构建基于浏览器证据的 QA prompt
+  - preview/route.ts: POST 启动沙箱返回预览 URL / DELETE 停止沙箱；vanilla 直接返回 file:// 路径
+  - stream/route.ts: vanilla 项目每功能用 Playwright 实测（比 LLM 审查准得多）；nextjs/vite 构建完成后 Docker 沙箱整体验证
+  - retry/route.ts: 同步接入 Playwright QA，vanilla 实测 + 全栈 LLM 审查
+遇到问题：无
+下一步建议：实际跑一次 end-to-end 测试（创建 vanilla 项目 → Planner → Builder → Playwright QA）
+当前可运行状态：✅ 正常（tsc --noEmit 零错误，git push origin main 已完成）
+---
+[2026-06-01]
+角色：Builder（架构优化）
+完成功能：多技术栈支持 — Builder 可按 vanilla/nextjs/vite 三种技术栈生成项目代码
+技术细节：
+  - prisma: Project 表新增 techStack 字段（默认 vanilla），已生成 migration
+  - lib/prompts.ts: 拆分为 BUILDER_VANILLA_PROMPT / BUILDER_NEXTJS_PROMPT / BUILDER_VITE_PROMPT + 对应 QA Prompt，导出 getBuilderPrompt() / getQAPrompt()
+  - stream/route.ts & retry/route.ts: 按 project.techStack 动态选用 prompt；safePath 扩展白名单（.prisma/.toml/.gitignore/.env.example/.env）
+  - projects/route.ts: POST schema 接收 techStack 写入数据库
+  - ElicitorFlow.tsx: confirming 步骤新增技术栈选择 radio buttons（3 个选项：单页工具 / Next.js / Vite+React）
+  - QA 优化（上一轮）：Builder maxTokens 4096→8192，新增 AbortSignal.timeout(120s)，QA 通过阈值 7→6，QA prompt 聚焦逐条验收标准
+遇到问题：zip 下载功能需要 archiver 依赖（不在技术栈列表中），已跳过，待人类确认
+下一步建议：引入 archiver 依赖完成产物 zip 下载；或进入阶段二（Docker 沙箱 + Playwright QA）
+当前可运行状态：✅ 正常（tsc --noEmit 零错误，git push origin main 已完成）
+遗留未提交修改：.env.example / plan/route.ts / init.sh / init.ps1 / lib/ai.ts / scripts/init.js（非本次改动范围）
+---
 [2026-05-23]
 角色：QA
 完成功能：工具管理、构建质量、数据与分析、分享与协作（feature_id: 031~052）

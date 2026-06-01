@@ -3,6 +3,7 @@ import { auth } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { callLLM } from '@/lib/ai'
 import type { ProviderType } from '@/lib/ai'
+import { decryptApiKey } from '@/lib/crypto'
 import { getBuilderPrompt, getQAPrompt } from '@/lib/prompts'
 import { runBrowserCheck, buildEvidenceQAPrompt } from '@/lib/qa-runner'
 import type { BuilderSelfAssessment } from '@/types'
@@ -143,7 +144,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
   try {
     const raw = await callLLM({
       providerType,
-      apiKey: activeConfig.apiKey,
+      apiKey: decryptApiKey(activeConfig.apiKey),
       model: activeConfig.model,
       baseUrl: activeConfig.baseUrl,
       system: getBuilderPrompt((project as { techStack?: string }).techStack ?? 'vanilla'),
@@ -183,12 +184,13 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     try {
       const raw = await callLLM({
         providerType,
-        apiKey: activeConfig.apiKey,
+        apiKey: decryptApiKey(activeConfig.apiKey),
         model: activeConfig.model,
         baseUrl: activeConfig.baseUrl,
-        system: getQAPrompt(techStack),
-        prompt: buildEvidenceQAPrompt(feature.description, criteria, evidence, builderOutput.plan),
-        maxTokens: 1024,
+        system: getQAPrompt(techStack, true),
+        prompt: buildEvidenceQAPrompt(feature.description, criteria, evidence, builderOutput.plan, builderOutput.selfAssessment),
+        maxTokens: 4096,
+        signal: AbortSignal.timeout(120_000),
       })
       qaOutput = JSON.parse(stripFences(raw)) as QAOutput
     } catch {
@@ -213,17 +215,27 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       ...(qaFiles.length > 0
         ? ['Builder 生成/修改的文件内容：', ...qaFiles.map((f) => `--- ${f.path} ---\n${f.content}`)]
         : []),
+      ...(builderOutput.selfAssessment?.criteria_results?.length
+        ? [
+            ``,
+            `Builder 自评（每条验收标准的自我检查）：`,
+            ...builderOutput.selfAssessment.criteria_results.map(
+              (cr) => `- [${cr.result}] ${cr.criterion} — ${(cr as { note?: string }).note ?? ''}`
+            ),
+          ]
+        : []),
     ].join('\n')
 
     try {
       const raw = await callLLM({
         providerType,
-        apiKey: activeConfig.apiKey,
+        apiKey: decryptApiKey(activeConfig.apiKey),
         model: activeConfig.model,
         baseUrl: activeConfig.baseUrl,
         system: getQAPrompt(techStack),
         prompt: qaPrompt,
-        maxTokens: 1024,
+        maxTokens: 4096,
+        signal: AbortSignal.timeout(120_000),
       })
       qaOutput = JSON.parse(stripFences(raw)) as QAOutput
     } catch {
