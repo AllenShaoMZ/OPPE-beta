@@ -1,5 +1,15 @@
 [2026-06-01]
 角色：Builder
+完成功能：修复重新构建按钮无反应问题
+技术细节：
+  - build/page.tsx: showRebuildAll 条件放宽，completed 状态始终显示重新构建按钮（不再仅限有失败功能时）
+  - RebuildAllButton / RebuildButton: 用内联红色错误文字替代 alert()（浏览器可能阻止弹窗），添加 console.error 便于调试
+  - res.json() 解析失败时 fallback 兜底：「服务器响应异常」
+遇到问题：原按钮仅在 failed 或 completed+失败功能时显示，全部通过后按钮消失导致用户找不到入口
+当前可运行状态：✅ 正常（tsc --noEmit 零错误，git push origin main 已完成）
+---
+[2026-06-01]
+角色：Builder
 完成功能：构建完成后按技术栈生成使用手册
 技术细节：
   - build/page.tsx 新增 ManualCard 组件，按 vanilla / nextjs / vite 三种技术栈展示不同的本地打开步骤
