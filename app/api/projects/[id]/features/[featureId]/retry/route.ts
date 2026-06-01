@@ -3,7 +3,7 @@ import { auth } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { callLLM } from '@/lib/ai'
 import type { ProviderType } from '@/lib/ai'
-import { BUILDER_SYSTEM_PROMPT, QA_SYSTEM_PROMPT } from '@/lib/prompts'
+import { getBuilderPrompt, getQAPrompt } from '@/lib/prompts'
 import type { BuilderSelfAssessment } from '@/types'
 import fs from 'fs'
 import path from 'path'
@@ -34,10 +34,22 @@ function stripFences(raw: string) {
   return raw.replace(/^```json\s*/i, '').replace(/^```\s*/i, '').replace(/\s*```$/i, '').trim()
 }
 
+const RETRY_ALLOWED_SUFFIXES = [
+  '.html', '.css', '.js', '.mjs', '.cjs',
+  '.json', '.ts', '.tsx', '.jsx',
+  '.md', '.txt', '.svg', '.xml',
+  '.prisma', '.toml',
+]
+const RETRY_ALLOWED_FILENAMES = new Set(['.gitignore', '.env.example', '.env'])
+
 function safePath(base: string, rel: string): string | null {
   const normalized = path.normalize(rel).replace(/\\/g, '/')
   if (normalized.startsWith('..') || path.isAbsolute(normalized)) return null
-  return path.join(base, normalized)
+  const basename = path.basename(normalized).toLowerCase()
+  if (RETRY_ALLOWED_FILENAMES.has(basename)) return path.join(base, normalized)
+  const ext = path.extname(normalized).toLowerCase()
+  if (RETRY_ALLOWED_SUFFIXES.includes(ext)) return path.join(base, normalized)
+  return null
 }
 
 function readProjectFiles(dir: string, base = ''): GeneratedFile[] {
@@ -133,9 +145,10 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       apiKey: activeConfig.apiKey,
       model: activeConfig.model,
       baseUrl: activeConfig.baseUrl,
-      system: BUILDER_SYSTEM_PROMPT,
+      system: getBuilderPrompt((project as { techStack?: string }).techStack ?? 'vanilla'),
       prompt: builderPrompt,
-      maxTokens: 4096,
+      maxTokens: 8192,
+      signal: AbortSignal.timeout(120_000),
     })
     builderOutput = JSON.parse(stripFences(raw)) as BuilderOutput
     if (!Array.isArray(builderOutput.files)) builderOutput.files = []
@@ -179,7 +192,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       apiKey: activeConfig.apiKey,
       model: activeConfig.model,
       baseUrl: activeConfig.baseUrl,
-      system: QA_SYSTEM_PROMPT,
+      system: getQAPrompt((project as { techStack?: string }).techStack ?? 'vanilla'),
       prompt: qaPrompt,
       maxTokens: 1024,
     })

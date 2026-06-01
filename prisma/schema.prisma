@@ -47,6 +47,7 @@ model Project {
   currentFeatureId String?
   progressPercent  Int      @default(0)
   outputDirectory  String?
+  techStack        String   @default("vanilla")
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 

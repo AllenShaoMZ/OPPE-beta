@@ -9,14 +9,14 @@ export default function NewProjectPage() {
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
 
-  async function handleComplete(structuredRequirements: string, projectName: string) {
+  async function handleComplete(structuredRequirements: string, projectName: string, techStack: string) {
     setSubmitting(true)
     setError('')
     try {
       const res = await fetch('/api/projects', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: projectName, description: structuredRequirements }),
+        body: JSON.stringify({ name: projectName, description: structuredRequirements, techStack }),
       })
       if (!res.ok) {
         const data = await res.json() as { error?: string }

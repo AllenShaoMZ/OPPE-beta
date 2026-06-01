@@ -5,7 +5,7 @@ import { sseEvent } from '@/lib/sse'
 import { callLLM, AgentError } from '@/lib/ai'
 import type { ProviderType } from '@/lib/ai'
 import { decryptApiKey } from '@/lib/crypto'
-import { BUILDER_SYSTEM_PROMPT, QA_SYSTEM_PROMPT } from '@/lib/prompts'
+import { getBuilderPrompt, getQAPrompt } from '@/lib/prompts'
 import type { ToolSchema, BuilderSelfAssessment } from '@/types'
 import fs from 'fs'
 import path from 'path'
@@ -68,20 +68,35 @@ function stripFences(raw: string): string {
   return raw.replace(/^```json\s*/i, '').replace(/^```\s*/i, '').replace(/\s*```$/i, '').trim()
 }
 
-// Allowed file extensions the Builder may write
-const ALLOWED_EXTENSIONS = new Set([
+// Allowed file suffixes the Builder may write
+const ALLOWED_SUFFIXES = [
   '.html', '.css', '.js', '.mjs', '.cjs',
   '.json', '.ts', '.tsx', '.jsx',
   '.md', '.txt', '.svg', '.xml',
+  '.prisma', '.toml',
+]
+
+// Special filenames allowed regardless of extension
+const ALLOWED_FILENAMES = new Set([
+  '.gitignore',
+  '.env.example',
+  '.env',
 ])
 
-// Sanitize a relative file path: prevent traversal and restrict to allowed extensions
+// Sanitize a relative file path: prevent traversal and restrict to allowed types
 function safePath(base: string, rel: string): string | null {
   const normalized = path.normalize(rel).replace(/\\/g, '/')
   if (normalized.startsWith('..') || path.isAbsolute(normalized)) return null
+
+  const basename = path.basename(normalized).toLowerCase()
+  // Allow known special filenames
+  if (ALLOWED_FILENAMES.has(basename)) return path.join(base, normalized)
+
+  // Allow known extensions
   const ext = path.extname(normalized).toLowerCase()
-  if (!ALLOWED_EXTENSIONS.has(ext)) return null
-  return path.join(base, normalized)
+  if (ALLOWED_SUFFIXES.includes(ext)) return path.join(base, normalized)
+
+  return null
 }
 
 // Validate that outputDirectory is a safe absolute path (not the fs root or suspiciously short)
@@ -269,9 +284,10 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
                 apiKey: decryptApiKey(activeConfig.apiKey),
                 model: activeConfig.model,
                 baseUrl: activeConfig.baseUrl,
-                system: BUILDER_SYSTEM_PROMPT,
+                system: getBuilderPrompt(project.techStack ?? 'vanilla'),
                 prompt: buildCodeBuilderPrompt(feature, criteria, project.name, existingFiles, prevQAReason || undefined),
-                maxTokens: 4096,
+                maxTokens: 8192,
+                signal: AbortSignal.timeout(120_000),
               })
               builderOutput = JSON.parse(stripFences(raw)) as BuilderOutput
               if (!Array.isArray(builderOutput.files)) {
@@ -335,7 +351,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
                 apiKey: decryptApiKey(activeConfig.apiKey),
                 model: activeConfig.model,
                 baseUrl: activeConfig.baseUrl,
-                system: QA_SYSTEM_PROMPT,
+                system: getQAPrompt(project.techStack ?? 'vanilla'),
                 prompt: buildCodeQAPrompt(feature, criteria, qaFiles, builderOutput.plan),
                 maxTokens: 1024,
               })
