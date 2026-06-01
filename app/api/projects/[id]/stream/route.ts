@@ -6,6 +6,8 @@ import { callLLM, AgentError } from '@/lib/ai'
 import type { ProviderType } from '@/lib/ai'
 import { decryptApiKey } from '@/lib/crypto'
 import { getBuilderPrompt, getQAPrompt } from '@/lib/prompts'
+import { runBrowserCheck, buildEvidenceQAPrompt } from '@/lib/qa-runner'
+import { startSandbox, stopSandbox } from '@/lib/sandbox'
 import type { ToolSchema, BuilderSelfAssessment } from '@/types'
 import fs from 'fs'
 import path from 'path'
@@ -341,27 +343,71 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
             // ── QA ──────────────────────────────────────────────────────
             push(sseEvent({ type: 'qa_start', feature_id: feature.featureId, description: feature.description, round }))
 
-            // QA evaluates actual generated code
-            const qaFiles = writtenFiles.length > 0 ? writtenFiles : (outputDir ? readProjectFiles(outputDir) : [])
-
             let qaOutput: QAOutput
-            try {
-              const raw = await callLLM({
-                providerType,
-                apiKey: decryptApiKey(activeConfig.apiKey),
-                model: activeConfig.model,
-                baseUrl: activeConfig.baseUrl,
-                system: getQAPrompt(project.techStack ?? 'vanilla'),
-                prompt: buildCodeQAPrompt(feature, criteria, qaFiles, builderOutput.plan),
-                maxTokens: 1024,
-              })
-              qaOutput = JSON.parse(stripFences(raw)) as QAOutput
-            } catch {
-              qaOutput = {
-                criteria_results: [],
-                scores: { functional: 0, data_correctness: 0, ux: 0, visual: 0 },
-                passes: false,
-                reason: 'QA 评估解析失败',
+
+            // vanilla 项目：用 Playwright 实际打开页面验证
+            if (project.techStack === 'vanilla' && outputDir) {
+              const indexPath = path.join(outputDir, 'index.html')
+              const evidence = await runBrowserCheck(indexPath)
+
+              if (evidence.loaded) {
+                push(sseEvent({
+                  type: 'progress',
+                  message: `浏览器验证：页面 "${evidence.pageTitle}" 加载成功，控制台错误 ${evidence.consoleErrors.length} 条`,
+                }))
+              } else {
+                push(sseEvent({
+                  type: 'progress',
+                  message: `浏览器验证：页面加载失败 — ${evidence.loadError ?? '未知错误'}`,
+                }))
+              }
+
+              try {
+                const raw = await callLLM({
+                  providerType,
+                  apiKey: decryptApiKey(activeConfig.apiKey),
+                  model: activeConfig.model,
+                  baseUrl: activeConfig.baseUrl,
+                  system: getQAPrompt(project.techStack ?? 'vanilla'),
+                  prompt: buildEvidenceQAPrompt(
+                    feature.description,
+                    criteria,
+                    evidence,
+                    builderOutput.plan
+                  ),
+                  maxTokens: 1024,
+                })
+                qaOutput = JSON.parse(stripFences(raw)) as QAOutput
+              } catch {
+                qaOutput = {
+                  criteria_results: [],
+                  scores: { functional: 0, data_correctness: 0, ux: 0, visual: 0 },
+                  passes: false,
+                  reason: 'QA 评估解析失败',
+                }
+              }
+            } else {
+              // nextjs / vite：LLM 审查代码文本（沙箱验证在构建完成后整体执行）
+              const qaFiles = writtenFiles.length > 0 ? writtenFiles : (outputDir ? readProjectFiles(outputDir) : [])
+
+              try {
+                const raw = await callLLM({
+                  providerType,
+                  apiKey: decryptApiKey(activeConfig.apiKey),
+                  model: activeConfig.model,
+                  baseUrl: activeConfig.baseUrl,
+                  system: getQAPrompt(project.techStack ?? 'vanilla'),
+                  prompt: buildCodeQAPrompt(feature, criteria, qaFiles, builderOutput.plan),
+                  maxTokens: 1024,
+                })
+                qaOutput = JSON.parse(stripFences(raw)) as QAOutput
+              } catch {
+                qaOutput = {
+                  criteria_results: [],
+                  scores: { functional: 0, data_correctness: 0, ux: 0, visual: 0 },
+                  passes: false,
+                  reason: 'QA 评估解析失败',
+                }
               }
             }
 
@@ -434,6 +480,40 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
             errorMessage: passes ? undefined : finalQAOutput!.reason,
             scores: finalQAOutput!.scores,
           }))
+        }
+
+        // ── nextjs / vite：沙箱最终验证 ──────────────────────────────
+        if (project.techStack !== 'vanilla' && outputDir) {
+          push(sseEvent({ type: 'progress', message: '正在启动沙箱，进行浏览器最终验证...' }))
+
+          const sandbox = await startSandbox(outputDir, project.techStack ?? 'vanilla', projectId)
+          if (sandbox) {
+            try {
+              const evidence = await runBrowserCheck(sandbox.url)
+              if (evidence.loaded) {
+                push(sseEvent({
+                  type: 'progress',
+                  message: `沙箱验证：页面 "${evidence.pageTitle}" 加载成功，控制台错误 ${evidence.consoleErrors.length} 条`,
+                }))
+              } else {
+                push(sseEvent({
+                  type: 'progress',
+                  message: `沙箱验证：页面加载失败 — ${evidence.loadError ?? '未知错误'}`,
+                }))
+              }
+            } catch (sandboxErr) {
+              push(sseEvent({
+                type: 'progress',
+                message: `沙箱验证异常：${sandboxErr instanceof Error ? sandboxErr.message : '未知错误'}`,
+              }))
+            } finally {
+              if (sandbox.containerId) {
+                await stopSandbox(sandbox.containerId)
+              }
+            }
+          } else {
+            push(sseEvent({ type: 'progress', message: '沙箱启动失败，跳过浏览器验证' }))
+          }
         }
 
         push(sseEvent({ type: 'done', feature_id: 'all' }))
