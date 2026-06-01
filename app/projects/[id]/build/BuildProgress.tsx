@@ -7,6 +7,7 @@ interface BuildProgressProps {
   projectId: number
   totalFeatures: number
   outputDirectory?: string | null
+  techStack?: string
 }
 
 type QAStatus = 'pending' | 'building' | 'qa_checking' | 'retrying' | 'passed' | 'failed'
@@ -18,7 +19,7 @@ interface QAScores {
   visual: number
 }
 
-export default function BuildProgress({ projectId, totalFeatures, outputDirectory }: BuildProgressProps) {
+export default function BuildProgress({ projectId, totalFeatures, outputDirectory, techStack }: BuildProgressProps) {
   const [messages, setMessages] = useState<string[]>([])
   const [done, setDone] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -367,6 +368,25 @@ export default function BuildProgress({ projectId, totalFeatures, outputDirector
               <path strokeLinecap="round" strokeLinejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
             </svg>
           </a>
+
+          {/* 使用手册（简化版） */}
+          {techStack && outputDirectory && (
+            <div className="ml-7 mt-4 p-3 bg-blue-50 rounded-lg border border-blue-100">
+              <p className="text-xs font-semibold text-blue-700 mb-2">
+                📖 本地使用方式
+                {techStack === 'vanilla'
+                  ? ' — 进入输出目录，双击 index.html 即可使用'
+                  : ` — 进入输出目录，执行 npm install && npm run dev`}
+              </p>
+              {techStack !== 'vanilla' && (
+                <div className="mt-1 px-2 py-1.5 bg-gray-900 rounded">
+                  <code className="text-xs text-green-300 font-mono">
+                    cd {outputDirectory} && npm install && npm run dev
+                  </code>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       )}
     </div>
