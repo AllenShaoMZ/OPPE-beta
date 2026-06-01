@@ -1,4 +1,18 @@
 [2026-06-01]
+角色：主 Agent（诊断修复）
+完成功能：修复构建 QA 验证反复失败的 6 个根因
+技术细节：
+  1. QA maxTokens 1024 → 4096（stream + retry 共 4 处）：防止 JSON 截断导致的「QA 评估解析失败」
+  2. vanilla Builder prompt 禁止 type="module"：Chrome file:// 协议禁止 ES modules，导致 JS 完全无法运行
+  3. Builder selfAssessment 传递给 QA：消除 Builder-QA 之间的信息不对称
+  4. QA LLM 调用添加 AbortSignal.timeout(120s)：防止 LLM 卡住阻塞整个 SSE 流
+  5. 重试时传递逐条 criteria_results 而非仅 reason 字符串：Builder 可精准修复失败的验收标准
+  6. 截图 base64 确认未嵌入 prompt（无需修复，仅为澄清）
+遇到问题：无
+下一步建议：实际跑一次 vanilla 项目创建→构建→Playwright QA 端到端测试，验证修复效果
+当前可运行状态：✅ 正常（tsc --noEmit 零错误，git push origin main 已完成）
+---
+[2026-06-01]
 角色：Builder（阶段二）
 完成功能：Docker 沙箱 + Playwright 浏览器 QA — 从"看代码评审"升级为"打开浏览器实测"
 技术细节：
