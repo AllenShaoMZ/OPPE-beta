@@ -144,7 +144,7 @@ export default async function BuildPage({ params }: BuildPageProps) {
   }
 
   const hasFailedFeatures = project.features.some((f) => !f.passes)
-  const showRebuildAll = project.status === 'failed' || (project.status === 'completed' && hasFailedFeatures)
+  const showRebuildAll = project.status === 'failed' || project.status === 'completed'
 
   return (
     <div className="min-h-screen bg-gray-50">
