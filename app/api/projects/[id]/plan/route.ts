@@ -151,8 +151,8 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       baseUrl: activeConfig.baseUrl,
       system: PLANNER_SYSTEM_PROMPT,
       prompt: project.description,
-      maxTokens: 4096,
-      signal: AbortSignal.timeout(60_000),
+      maxTokens: 16384,
+      signal: AbortSignal.timeout(300_000),
     })
 
     let plannerOutput: PlannerOutput
@@ -164,7 +164,9 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
         .replace(/\s*```$/i, '')
         .trim()
       plannerOutput = JSON.parse(jsonText) as PlannerOutput
-    } catch {
+    } catch (parseErr) {
+      console.error('[Planner] JSON parse failed, rawText length:', rawText.length)
+      console.error('[Planner] rawText tail (last 300 chars):', rawText.slice(-300))
       throw new Error('Failed to parse Planner output as JSON')
     }
 
@@ -200,6 +202,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
 
     return NextResponse.json({ features: createdFeatures }, { status: 200 })
   } catch (error) {
+    console.error('[Planner] call failed:', error instanceof Error ? error.message : error)
     // 失败时回滚项目状态为 pending
     await prisma.project.update({
       where: { id: projectId },
