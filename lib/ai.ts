@@ -32,6 +32,7 @@ export type AgentErrorCode =
   | 'LLM_MODEL_NOT_FOUND'
   | 'LLM_UNAUTHORIZED'
   | 'LLM_PROVIDER_ERROR'
+  | 'LLM_TRUNCATED'
   | 'JSON_PARSE_FAILED'
   | 'FILE_WRITE_FAILED'
   | 'QA_FAILED'
@@ -119,6 +120,9 @@ export async function callLLM(config: {
       )
       const block = msg.content.find((b) => b.type === 'text')
       if (!block || block.type !== 'text') throw new Error('Unexpected Anthropic response type')
+      if (msg.stop_reason === 'max_tokens') {
+        throw new AgentError('LLM_TRUNCATED', `输出被截断（max_tokens=${maxTokens} 不够），请增大 maxTokens 或精简输入`, true)
+      }
       return block.text
     }
 
@@ -145,6 +149,10 @@ export async function callLLM(config: {
     }
     const content = resp.choices?.[0]?.message?.content
     if (!content) throw new Error('Empty response from OpenAI-compatible API')
+    const finishReason = resp.choices?.[0]?.finish_reason
+    if (finishReason === 'length') {
+      throw new AgentError('LLM_TRUNCATED', `输出被截断（max_tokens=${maxTokens} 不够），请增大 maxTokens 或精简输入`, true)
+    }
     return content
   } catch (err) {
     throw classifyLLMError(err)

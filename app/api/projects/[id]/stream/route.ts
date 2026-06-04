@@ -5,7 +5,9 @@ import { sseEvent } from '@/lib/sse'
 import { callLLM, AgentError } from '@/lib/ai'
 import type { ProviderType } from '@/lib/ai'
 import { decryptApiKey } from '@/lib/crypto'
-import { BUILDER_SYSTEM_PROMPT, QA_SYSTEM_PROMPT } from '@/lib/prompts'
+import { getBuilderPrompt, getQAPrompt } from '@/lib/prompts'
+import { runBrowserCheck, buildEvidenceQAPrompt } from '@/lib/qa-runner'
+import { startSandbox, stopSandbox } from '@/lib/sandbox'
 import type { ToolSchema, BuilderSelfAssessment } from '@/types'
 import fs from 'fs'
 import path from 'path'
@@ -68,20 +70,35 @@ function stripFences(raw: string): string {
   return raw.replace(/^```json\s*/i, '').replace(/^```\s*/i, '').replace(/\s*```$/i, '').trim()
 }
 
-// Allowed file extensions the Builder may write
-const ALLOWED_EXTENSIONS = new Set([
+// Allowed file suffixes the Builder may write
+const ALLOWED_SUFFIXES = [
   '.html', '.css', '.js', '.mjs', '.cjs',
   '.json', '.ts', '.tsx', '.jsx',
   '.md', '.txt', '.svg', '.xml',
+  '.prisma', '.toml',
+]
+
+// Special filenames allowed regardless of extension
+const ALLOWED_FILENAMES = new Set([
+  '.gitignore',
+  '.env.example',
+  '.env',
 ])
 
-// Sanitize a relative file path: prevent traversal and restrict to allowed extensions
+// Sanitize a relative file path: prevent traversal and restrict to allowed types
 function safePath(base: string, rel: string): string | null {
   const normalized = path.normalize(rel).replace(/\\/g, '/')
   if (normalized.startsWith('..') || path.isAbsolute(normalized)) return null
+
+  const basename = path.basename(normalized).toLowerCase()
+  // Allow known special filenames
+  if (ALLOWED_FILENAMES.has(basename)) return path.join(base, normalized)
+
+  // Allow known extensions
   const ext = path.extname(normalized).toLowerCase()
-  if (!ALLOWED_EXTENSIONS.has(ext)) return null
-  return path.join(base, normalized)
+  if (ALLOWED_SUFFIXES.includes(ext)) return path.join(base, normalized)
+
+  return null
 }
 
 // Validate that outputDirectory is a safe absolute path (not the fs root or suspiciously short)
@@ -124,7 +141,7 @@ function buildCodeBuilderPrompt(
   criteria: string[],
   toolName: string,
   existingFiles: GeneratedFile[],
-  prevQAReason?: string
+  prevQA?: { reason: string; criteria_results: Array<{ criterion: string; result: string; reason: string }> }
 ): string {
   const steps = JSON.parse(feature.steps) as string[]
   const fileContext =
@@ -134,6 +151,18 @@ function buildCodeBuilderPrompt(
           ...existingFiles.map((f) => `--- ${f.path} ---\n${f.content}`),
         ]
       : ['当前还没有任何文件（这是第一个功能，请生成完整的初始 index.html）']
+
+  const prevQABlock = prevQA
+    ? [
+        ``,
+        `上次 QA 验证失败，以下是逐条验收标准的结果（本次必须针对性修复）：`,
+        ...prevQA.criteria_results.map(
+          (cr) => `- [${cr.result === 'pass' ? '✅' : '❌'}] ${cr.criterion} — ${cr.reason}`
+        ),
+        ``,
+        `总评：${prevQA.reason}`,
+      ]
+    : []
 
   return [
     `工具名称：${toolName}`,
@@ -147,9 +176,7 @@ function buildCodeBuilderPrompt(
     ...criteria.map((c, i) => `${i + 1}. ${c}`),
     ``,
     ...fileContext,
-    ...(prevQAReason
-      ? [``, `上次 QA 失败原因（本次必须针对性修复）：`, prevQAReason]
-      : []),
+    ...prevQABlock,
   ].join('\n')
 }
 
@@ -157,8 +184,19 @@ function buildCodeQAPrompt(
   feature: { description: string },
   criteria: string[],
   generatedFiles: GeneratedFile[],
-  builderPlan: string
+  builderPlan: string,
+  selfAssessment?: BuilderSelfAssessment
 ): string {
+  const selfAssessmentBlock = selfAssessment?.criteria_results?.length
+    ? [
+        ``,
+        `Builder 自评（每条验收标准的自我检查）：`,
+        ...selfAssessment.criteria_results.map(
+          (cr) => `- [${cr.result}] ${cr.criterion} — ${(cr as { note?: string }).note ?? ''}`
+        ),
+      ]
+    : []
+
   return [
     `功能描述：${feature.description}`,
     ``,
@@ -169,6 +207,7 @@ function buildCodeQAPrompt(
     ``,
     `Builder 生成/修改的文件内容：`,
     ...generatedFiles.map((f) => `--- ${f.path} ---\n${f.content}`),
+    ...selfAssessmentBlock,
   ].join('\n')
 }
 
@@ -251,7 +290,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
 
         for (const feature of features) {
           const criteria = JSON.parse(feature.acceptanceCriteria ?? '[]') as string[]
-          let prevQAReason = ''
+          let prevQA: QAOutput | null = null
           let finalBuilderOutput: BuilderOutput | null = null
           let finalQAOutput: QAOutput | null = null
 
@@ -269,9 +308,10 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
                 apiKey: decryptApiKey(activeConfig.apiKey),
                 model: activeConfig.model,
                 baseUrl: activeConfig.baseUrl,
-                system: BUILDER_SYSTEM_PROMPT,
-                prompt: buildCodeBuilderPrompt(feature, criteria, project.name, existingFiles, prevQAReason || undefined),
-                maxTokens: 4096,
+                system: getBuilderPrompt(project.techStack ?? 'vanilla'),
+                prompt: buildCodeBuilderPrompt(feature, criteria, project.name, existingFiles, prevQA ?? undefined),
+                maxTokens: 8192,
+                signal: AbortSignal.timeout(120_000),
               })
               builderOutput = JSON.parse(stripFences(raw)) as BuilderOutput
               if (!Array.isArray(builderOutput.files)) {
@@ -325,27 +365,74 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
             // ── QA ──────────────────────────────────────────────────────
             push(sseEvent({ type: 'qa_start', feature_id: feature.featureId, description: feature.description, round }))
 
-            // QA evaluates actual generated code
-            const qaFiles = writtenFiles.length > 0 ? writtenFiles : (outputDir ? readProjectFiles(outputDir) : [])
-
             let qaOutput: QAOutput
-            try {
-              const raw = await callLLM({
-                providerType,
-                apiKey: decryptApiKey(activeConfig.apiKey),
-                model: activeConfig.model,
-                baseUrl: activeConfig.baseUrl,
-                system: QA_SYSTEM_PROMPT,
-                prompt: buildCodeQAPrompt(feature, criteria, qaFiles, builderOutput.plan),
-                maxTokens: 1024,
-              })
-              qaOutput = JSON.parse(stripFences(raw)) as QAOutput
-            } catch {
-              qaOutput = {
-                criteria_results: [],
-                scores: { functional: 0, data_correctness: 0, ux: 0, visual: 0 },
-                passes: false,
-                reason: 'QA 评估解析失败',
+
+            // vanilla 项目：用 Playwright 实际打开页面验证
+            if (project.techStack === 'vanilla' && outputDir) {
+              const indexPath = path.join(outputDir, 'index.html')
+              const evidence = await runBrowserCheck(indexPath)
+
+              if (evidence.loaded) {
+                push(sseEvent({
+                  type: 'progress',
+                  message: `浏览器验证：页面 "${evidence.pageTitle}" 加载成功，控制台错误 ${evidence.consoleErrors.length} 条`,
+                }))
+              } else {
+                push(sseEvent({
+                  type: 'progress',
+                  message: `浏览器验证：页面加载失败 — ${evidence.loadError ?? '未知错误'}`,
+                }))
+              }
+
+              try {
+                const raw = await callLLM({
+                  providerType,
+                  apiKey: decryptApiKey(activeConfig.apiKey),
+                  model: activeConfig.model,
+                  baseUrl: activeConfig.baseUrl,
+                  system: getQAPrompt(project.techStack ?? 'vanilla', true),
+                  prompt: buildEvidenceQAPrompt(
+                    feature.description,
+                    criteria,
+                    evidence,
+                    builderOutput.plan,
+                    builderOutput.selfAssessment
+                  ),
+                  maxTokens: 4096,
+                  signal: AbortSignal.timeout(120_000),
+                })
+                qaOutput = JSON.parse(stripFences(raw)) as QAOutput
+              } catch {
+                qaOutput = {
+                  criteria_results: [],
+                  scores: { functional: 0, data_correctness: 0, ux: 0, visual: 0 },
+                  passes: false,
+                  reason: 'QA 评估解析失败',
+                }
+              }
+            } else {
+              // nextjs / vite：LLM 审查代码文本（沙箱验证在构建完成后整体执行）
+              const qaFiles = writtenFiles.length > 0 ? writtenFiles : (outputDir ? readProjectFiles(outputDir) : [])
+
+              try {
+                const raw = await callLLM({
+                  providerType,
+                  apiKey: decryptApiKey(activeConfig.apiKey),
+                  model: activeConfig.model,
+                  baseUrl: activeConfig.baseUrl,
+                  system: getQAPrompt(project.techStack ?? 'vanilla'),
+                  prompt: buildCodeQAPrompt(feature, criteria, qaFiles, builderOutput.plan, builderOutput.selfAssessment),
+                  maxTokens: 4096,
+                  signal: AbortSignal.timeout(120_000),
+                })
+                qaOutput = JSON.parse(stripFences(raw)) as QAOutput
+              } catch {
+                qaOutput = {
+                  criteria_results: [],
+                  scores: { functional: 0, data_correctness: 0, ux: 0, visual: 0 },
+                  passes: false,
+                  reason: 'QA 评估解析失败',
+                }
               }
             }
 
@@ -369,7 +456,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
 
             // QA 未通过且还有剩余轮次
             if (round < MAX_ROUNDS) {
-              prevQAReason = qaOutput.reason
+              prevQA = qaOutput
               push(sseEvent({
                 type: 'qa_fail_retry',
                 feature_id: feature.featureId,
@@ -418,6 +505,40 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
             errorMessage: passes ? undefined : finalQAOutput!.reason,
             scores: finalQAOutput!.scores,
           }))
+        }
+
+        // ── nextjs / vite：沙箱最终验证 ──────────────────────────────
+        if (project.techStack !== 'vanilla' && outputDir) {
+          push(sseEvent({ type: 'progress', message: '正在启动沙箱，进行浏览器最终验证...' }))
+
+          const sandbox = await startSandbox(outputDir, project.techStack ?? 'vanilla', projectId)
+          if (sandbox) {
+            try {
+              const evidence = await runBrowserCheck(sandbox.url)
+              if (evidence.loaded) {
+                push(sseEvent({
+                  type: 'progress',
+                  message: `沙箱验证：页面 "${evidence.pageTitle}" 加载成功，控制台错误 ${evidence.consoleErrors.length} 条`,
+                }))
+              } else {
+                push(sseEvent({
+                  type: 'progress',
+                  message: `沙箱验证：页面加载失败 — ${evidence.loadError ?? '未知错误'}`,
+                }))
+              }
+            } catch (sandboxErr) {
+              push(sseEvent({
+                type: 'progress',
+                message: `沙箱验证异常：${sandboxErr instanceof Error ? sandboxErr.message : '未知错误'}`,
+              }))
+            } finally {
+              if (sandbox.containerId) {
+                await stopSandbox(sandbox.containerId)
+              }
+            }
+          } else {
+            push(sseEvent({ type: 'progress', message: '沙箱启动失败，跳过浏览器验证' }))
+          }
         }
 
         push(sseEvent({ type: 'done', feature_id: 'all' }))

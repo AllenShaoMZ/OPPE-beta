@@ -37,6 +37,85 @@ const categoryColor: Record<string, string> = {
   ux: 'bg-green-100 text-green-700',
 }
 
+// ── 使用手册卡片（按技术栈展示项目打开方式）─────────────────────────────
+
+interface ManualCardProps {
+  techStack: string
+  outputDirectory: string | null | undefined
+  projectName: string
+}
+
+function ManualCard({ techStack, outputDirectory, projectName }: ManualCardProps) {
+  const dir = outputDirectory ?? '（未设置输出目录）'
+
+  const steps: { title: string; command?: string; description: string }[] = []
+
+  if (techStack === 'vanilla') {
+    steps.push(
+      { title: '打开输出目录', command: dir, description: '在文件管理器中进入此目录' },
+      { title: '双击 index.html', description: '直接用浏览器打开即可使用，无需安装任何依赖' },
+    )
+  } else if (techStack === 'nextjs' || techStack === 'vite') {
+    const port = techStack === 'nextjs' ? '3000' : '5173'
+    steps.push(
+      { title: '进入项目目录', command: `cd ${dir}`, description: '在终端中打开此目录' },
+      { title: '安装依赖', command: 'npm install', description: '下载项目所需的所有依赖包' },
+      { title: '启动开发服务器', command: 'npm run dev', description: `启动后在浏览器打开 http://localhost:${port}` },
+    )
+  }
+
+  return (
+    <div className="bg-white rounded-xl border border-gray-200 shadow-sm">
+      <div className="px-6 py-4 border-b border-gray-100">
+        <div className="flex items-center gap-2">
+          <svg className="w-5 h-5 text-blue-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+            <path strokeLinecap="round" strokeLinejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+          </svg>
+          <h2 className="text-base font-semibold text-gray-900">使用手册</h2>
+          <span className="text-xs px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 font-medium">
+            {techStack === 'vanilla' ? '单页工具' : techStack === 'nextjs' ? 'Next.js' : 'Vite + React'}
+          </span>
+        </div>
+        <p className="text-xs text-gray-400 mt-1">项目「{projectName}」已在本地生成，按以下步骤打开</p>
+      </div>
+      <div className="px-6 py-4">
+        <ol className="space-y-4">
+          {steps.map((step, i) => (
+            <li key={i} className="flex gap-3">
+              <span className="shrink-0 w-6 h-6 rounded-full bg-blue-100 flex items-center justify-center text-xs font-semibold text-blue-600">
+                {i + 1}
+              </span>
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-gray-800">{step.title}</p>
+                <p className="text-xs text-gray-500 mt-0.5">{step.description}</p>
+                {step.command && (
+                  <div className="mt-2 px-3 py-2 bg-gray-900 rounded-md group relative">
+                    <code className="text-xs text-green-300 font-mono break-all">{step.command}</code>
+                  </div>
+                )}
+              </div>
+            </li>
+          ))}
+        </ol>
+
+        {/* 额外提示 */}
+        <div className="mt-4 pt-4 border-t border-gray-100">
+          <div className="flex items-start gap-2">
+            <svg className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+            <p className="text-xs text-gray-500">
+              {techStack === 'vanilla'
+                ? '也可以点击上方的「访问工具」按钮，通过 OPPE 在线使用（无需打开本地文件）。'
+                : '也可以点击上方的「访问工具」按钮，通过 OPPE 内置工具页使用（基于生成的 Schema 渲染，不依赖本地开发服务器）。'}
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 export default async function BuildPage({ params }: BuildPageProps) {
   // session 保护
   const session = await auth()
@@ -65,7 +144,7 @@ export default async function BuildPage({ params }: BuildPageProps) {
   }
 
   const hasFailedFeatures = project.features.some((f) => !f.passes)
-  const showRebuildAll = project.status === 'failed' || (project.status === 'completed' && hasFailedFeatures)
+  const showRebuildAll = project.status === 'failed' || project.status === 'completed'
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -218,42 +297,53 @@ export default async function BuildPage({ params }: BuildPageProps) {
             projectId={projectId}
             totalFeatures={project.features.length}
             outputDirectory={(project as { outputDirectory?: string | null }).outputDirectory}
+            techStack={project.techStack ?? 'vanilla'}
           />
         )}
 
-        {/* 工具已就绪（构建完成后显示） */}
+        {/* 工具已就绪 + 使用手册（构建完成后显示） */}
         {project.status === 'completed' && (
-          <div className="bg-green-50 rounded-xl border border-green-200 shadow-sm p-6 mt-6">
-            <div className="flex items-center gap-3 mb-4">
-              <svg
-                className="h-6 w-6 text-green-600 shrink-0"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                strokeWidth={2}
+          <div className="space-y-4 mt-6">
+            {/* 工具访问卡片 */}
+            <div className="bg-green-50 rounded-xl border border-green-200 shadow-sm p-6">
+              <div className="flex items-center gap-3 mb-4">
+                <svg
+                  className="h-6 w-6 text-green-600 shrink-0"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                  stroke="currentColor"
+                  strokeWidth={2}
+                >
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4M7.835 4.697a3.42 3.42 0 001.946-.806 3.42 3.42 0 014.438 0 3.42 3.42 0 001.946.806 3.42 3.42 0 013.138 3.138 3.42 3.42 0 00.806 1.946 3.42 3.42 0 010 4.438 3.42 3.42 0 00-.806 1.946 3.42 3.42 0 01-3.138 3.138 3.42 3.42 0 00-1.946.806 3.42 3.42 0 01-4.438 0 3.42 3.42 0 00-1.946-.806 3.42 3.42 0 01-3.138-3.138 3.42 3.42 0 00-.806-1.946 3.42 3.42 0 010-4.438 3.42 3.42 0 00.806-1.946 3.42 3.42 0 013.138-3.138z" />
+                </svg>
+                <h2 className="text-base font-semibold text-green-800">工具已就绪！</h2>
+              </div>
+              <p className="text-sm text-green-700 mb-4">
+                所有功能已构建并通过验证，您的工具现在可以访问了。
+              </p>
+              <a
+                href={`/tools/${projectId}`}
+                className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 text-white text-sm font-medium rounded-lg hover:bg-green-700 transition-colors"
               >
-                <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4M7.835 4.697a3.42 3.42 0 001.946-.806 3.42 3.42 0 014.438 0 3.42 3.42 0 001.946.806 3.42 3.42 0 013.138 3.138 3.42 3.42 0 00.806 1.946 3.42 3.42 0 010 4.438 3.42 3.42 0 00-.806 1.946 3.42 3.42 0 01-3.138 3.138 3.42 3.42 0 00-1.946.806 3.42 3.42 0 01-4.438 0 3.42 3.42 0 00-1.946-.806 3.42 3.42 0 01-3.138-3.138 3.42 3.42 0 00-.806-1.946 3.42 3.42 0 010-4.438 3.42 3.42 0 00.806-1.946 3.42 3.42 0 013.138-3.138z" />
-              </svg>
-              <h2 className="text-base font-semibold text-green-800">工具已就绪！</h2>
+                访问工具
+                <svg
+                  className="w-4 h-4"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                  stroke="currentColor"
+                  strokeWidth={2}
+                >
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+                </svg>
+              </a>
             </div>
-            <p className="text-sm text-green-700 mb-4">
-              所有功能已构建并通过验证，您的工具现在可以访问了。
-            </p>
-            <a
-              href={`/tools/${projectId}`}
-              className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 text-white text-sm font-medium rounded-lg hover:bg-green-700 transition-colors"
-            >
-              访问工具
-              <svg
-                className="w-4 h-4"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                strokeWidth={2}
-              >
-                <path strokeLinecap="round" strokeLinejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
-              </svg>
-            </a>
+
+            {/* 使用手册 */}
+            <ManualCard
+              techStack={project.techStack ?? 'vanilla'}
+              outputDirectory={(project as { outputDirectory?: string | null }).outputDirectory}
+              projectName={project.name}
+            />
           </div>
         )}
       </main>

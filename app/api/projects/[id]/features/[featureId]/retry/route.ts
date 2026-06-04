@@ -3,7 +3,9 @@ import { auth } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { callLLM } from '@/lib/ai'
 import type { ProviderType } from '@/lib/ai'
-import { BUILDER_SYSTEM_PROMPT, QA_SYSTEM_PROMPT } from '@/lib/prompts'
+import { decryptApiKey } from '@/lib/crypto'
+import { getBuilderPrompt, getQAPrompt } from '@/lib/prompts'
+import { runBrowserCheck, buildEvidenceQAPrompt } from '@/lib/qa-runner'
 import type { BuilderSelfAssessment } from '@/types'
 import fs from 'fs'
 import path from 'path'
@@ -34,10 +36,22 @@ function stripFences(raw: string) {
   return raw.replace(/^```json\s*/i, '').replace(/^```\s*/i, '').replace(/\s*```$/i, '').trim()
 }
 
+const RETRY_ALLOWED_SUFFIXES = [
+  '.html', '.css', '.js', '.mjs', '.cjs',
+  '.json', '.ts', '.tsx', '.jsx',
+  '.md', '.txt', '.svg', '.xml',
+  '.prisma', '.toml',
+]
+const RETRY_ALLOWED_FILENAMES = new Set(['.gitignore', '.env.example', '.env'])
+
 function safePath(base: string, rel: string): string | null {
   const normalized = path.normalize(rel).replace(/\\/g, '/')
   if (normalized.startsWith('..') || path.isAbsolute(normalized)) return null
-  return path.join(base, normalized)
+  const basename = path.basename(normalized).toLowerCase()
+  if (RETRY_ALLOWED_FILENAMES.has(basename)) return path.join(base, normalized)
+  const ext = path.extname(normalized).toLowerCase()
+  if (RETRY_ALLOWED_SUFFIXES.includes(ext)) return path.join(base, normalized)
+  return null
 }
 
 function readProjectFiles(dir: string, base = ''): GeneratedFile[] {
@@ -130,12 +144,13 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
   try {
     const raw = await callLLM({
       providerType,
-      apiKey: activeConfig.apiKey,
+      apiKey: decryptApiKey(activeConfig.apiKey),
       model: activeConfig.model,
       baseUrl: activeConfig.baseUrl,
-      system: BUILDER_SYSTEM_PROMPT,
+      system: getBuilderPrompt((project as { techStack?: string }).techStack ?? 'vanilla'),
       prompt: builderPrompt,
-      maxTokens: 4096,
+      maxTokens: 8192,
+      signal: AbortSignal.timeout(120_000),
     })
     builderOutput = JSON.parse(stripFences(raw)) as BuilderOutput
     if (!Array.isArray(builderOutput.files)) builderOutput.files = []
@@ -157,39 +172,79 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     }
   }
 
-  // QA evaluates actual code (written files, or all existing files if nothing was written)
-  const qaFiles = writtenFiles.length > 0 ? writtenFiles : (outputDir ? readProjectFiles(outputDir) : [])
-  const qaPrompt = [
-    `功能描述：${feature.description}`,
-    ``,
-    `验收标准：`,
-    ...criteria.map((c, i) => `${i + 1}. ${c}`),
-    ``,
-    `Builder 的实现说明：${builderOutput.plan}`,
-    ``,
-    ...(qaFiles.length > 0
-      ? ['Builder 生成/修改的文件内容：', ...qaFiles.map((f) => `--- ${f.path} ---\n${f.content}`)]
-      : []),
-  ].join('\n')
-
+  // QA — vanilla 用 Playwright 实测，其他用 LLM 代码审查
   let qaOutput: QAOutput
-  try {
-    const raw = await callLLM({
-      providerType,
-      apiKey: activeConfig.apiKey,
-      model: activeConfig.model,
-      baseUrl: activeConfig.baseUrl,
-      system: QA_SYSTEM_PROMPT,
-      prompt: qaPrompt,
-      maxTokens: 1024,
-    })
-    qaOutput = JSON.parse(stripFences(raw)) as QAOutput
-  } catch {
-    qaOutput = {
-      criteria_results: [],
-      scores: { functional: 0, data_correctness: 0, ux: 0, visual: 0 },
-      passes: false,
-      reason: 'QA 评估解析失败',
+  const techStack = (project as { techStack?: string }).techStack ?? 'vanilla'
+
+  if (techStack === 'vanilla' && outputDir) {
+    // 用 Playwright 实际打开页面验证
+    const indexPath = path.join(outputDir, 'index.html')
+    const evidence = await runBrowserCheck(indexPath)
+
+    try {
+      const raw = await callLLM({
+        providerType,
+        apiKey: decryptApiKey(activeConfig.apiKey),
+        model: activeConfig.model,
+        baseUrl: activeConfig.baseUrl,
+        system: getQAPrompt(techStack, true),
+        prompt: buildEvidenceQAPrompt(feature.description, criteria, evidence, builderOutput.plan, builderOutput.selfAssessment),
+        maxTokens: 4096,
+        signal: AbortSignal.timeout(120_000),
+      })
+      qaOutput = JSON.parse(stripFences(raw)) as QAOutput
+    } catch {
+      qaOutput = {
+        criteria_results: [],
+        scores: { functional: 0, data_correctness: 0, ux: 0, visual: 0 },
+        passes: false,
+        reason: 'QA 评估解析失败',
+      }
+    }
+  } else {
+    // nextjs / vite：LLM 审查代码文本
+    const qaFiles = writtenFiles.length > 0 ? writtenFiles : (outputDir ? readProjectFiles(outputDir) : [])
+    const qaPrompt = [
+      `功能描述：${feature.description}`,
+      ``,
+      `验收标准：`,
+      ...criteria.map((c, i) => `${i + 1}. ${c}`),
+      ``,
+      `Builder 的实现说明：${builderOutput.plan}`,
+      ``,
+      ...(qaFiles.length > 0
+        ? ['Builder 生成/修改的文件内容：', ...qaFiles.map((f) => `--- ${f.path} ---\n${f.content}`)]
+        : []),
+      ...(builderOutput.selfAssessment?.criteria_results?.length
+        ? [
+            ``,
+            `Builder 自评（每条验收标准的自我检查）：`,
+            ...builderOutput.selfAssessment.criteria_results.map(
+              (cr) => `- [${cr.result}] ${cr.criterion} — ${(cr as { note?: string }).note ?? ''}`
+            ),
+          ]
+        : []),
+    ].join('\n')
+
+    try {
+      const raw = await callLLM({
+        providerType,
+        apiKey: decryptApiKey(activeConfig.apiKey),
+        model: activeConfig.model,
+        baseUrl: activeConfig.baseUrl,
+        system: getQAPrompt(techStack),
+        prompt: qaPrompt,
+        maxTokens: 4096,
+        signal: AbortSignal.timeout(120_000),
+      })
+      qaOutput = JSON.parse(stripFences(raw)) as QAOutput
+    } catch {
+      qaOutput = {
+        criteria_results: [],
+        scores: { functional: 0, data_correctness: 0, ux: 0, visual: 0 },
+        passes: false,
+        reason: 'QA 评估解析失败',
+      }
     }
   }
 
