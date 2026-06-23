@@ -74,3 +74,6 @@ export const REGISTER_RATE_LIMIT = { maxAttempts: 5, windowMs: 15 * 60 * 1000 }
 
 /** 登录频率限制：10 次 / 15 分钟 */
 export const LOGIN_RATE_LIMIT = { maxAttempts: 10, windowMs: 15 * 60 * 1000 }
+
+/** 忘记密码频率限制：3 次 / 15 分钟 */
+export const FORGOT_PASSWORD_RATE_LIMIT = { maxAttempts: 3, windowMs: 15 * 60 * 1000 }

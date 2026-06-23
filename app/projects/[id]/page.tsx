@@ -126,8 +126,8 @@ export default async function ProjectPage({ params }: ProjectPageProps) {
           description={project.description ?? ''}
         />
 
-        {/* 构建完成/失败时显示快捷入口 */}
-        {(project.status === 'completed' || project.status === 'failed') && (
+        {/* 构建完成/失败/取消/部分完成时显示快捷入口 */}
+        {(project.status === 'completed' || project.status === 'failed' || project.status === 'cancelled' || project.status === 'partial') && (
           <div className="mt-6 flex items-center gap-3 justify-center">
             <a
               href={`/projects/${project.id}/build`}

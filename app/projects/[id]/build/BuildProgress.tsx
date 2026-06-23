@@ -118,6 +118,10 @@ export default function BuildProgress({ projectId, totalFeatures, outputDirector
         } else if (data.type === 'error') {
           setError(data.message)
           es.close()
+        } else if (data.type === 'cancelled') {
+          setDone(true)
+          setError(data.message)
+          es.close()
         }
       } catch {
         // 忽略无法解析的消息

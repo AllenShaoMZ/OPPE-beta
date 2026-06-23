@@ -6,6 +6,7 @@ import { getSkill } from '@/lib/skills'
 import BuildProgress from './BuildProgress'
 import RetryButton from './RetryButton'
 import RebuildAllButton from './RebuildAllButton'
+import CancelBuildButton from './CancelBuildButton'
 
 interface BuildPageProps {
   params: Promise<{ id: string }>
@@ -146,7 +147,7 @@ export default async function BuildPage({ params }: BuildPageProps) {
   }
 
   const hasFailedFeatures = project.features.some((f) => !f.passes)
-  const showRebuildAll = project.status === 'failed' || project.status === 'completed' || project.status === 'partial'
+  const showRebuildAll = project.status === 'failed' || project.status === 'completed' || project.status === 'partial' || project.status === 'cancelled'
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -203,6 +204,8 @@ export default async function BuildPage({ params }: BuildPageProps) {
             ? 'bg-red-50 border-red-200'
             : project.status === 'partial'
             ? 'bg-orange-50 border-orange-200'
+            : project.status === 'cancelled'
+            ? 'bg-gray-50 border-gray-300'
             : 'bg-white border-blue-200'
         }`}>
           <div className="shrink-0">
@@ -247,6 +250,16 @@ export default async function BuildPage({ params }: BuildPageProps) {
               >
                 <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
               </svg>
+            ) : project.status === 'cancelled' ? (
+              <svg
+                className="h-8 w-8 text-gray-400"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                strokeWidth={2}
+              >
+                <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+              </svg>
             ) : (
               <svg
                 className="h-8 w-8 text-green-600"
@@ -264,6 +277,7 @@ export default async function BuildPage({ params }: BuildPageProps) {
               project.status === 'completed' ? 'text-green-800'
               : project.status === 'failed' ? 'text-red-700'
               : project.status === 'partial' ? 'text-orange-800'
+              : project.status === 'cancelled' ? 'text-gray-600'
               : 'text-gray-900'
             }`}>
               {project.status === 'building'
@@ -272,12 +286,15 @@ export default async function BuildPage({ params }: BuildPageProps) {
                 ? '构建失败'
                 : project.status === 'partial'
                 ? '构建完成（部分功能未通过）'
+                : project.status === 'cancelled'
+                ? '构建已取消'
                 : '构建完成！🎉'}
             </h1>
             <p className={`text-sm mt-0.5 ${
               project.status === 'completed' ? 'text-green-700'
               : project.status === 'failed' ? 'text-red-600'
               : project.status === 'partial' ? 'text-orange-700'
+              : project.status === 'cancelled' ? 'text-gray-500'
               : 'text-gray-500'
             }`}>
               {project.status === 'completed'
@@ -286,9 +303,15 @@ export default async function BuildPage({ params }: BuildPageProps) {
                 ? `构建过程中发生系统异常 · ${project.name}`
                 : project.status === 'partial'
                 ? `共 ${project.features.length} 个功能，${project.features.filter(f => f.passes).length} 个通过 · ${project.name}`
+                : project.status === 'cancelled'
+                ? `构建已被手动中止 · ${project.name}`
                 : project.name}
             </p>
           </div>
+          {/* 构建中显示取消按钮 */}
+          {project.status === 'building' && (
+            <CancelBuildButton projectId={projectId} />
+          )}
         </div>
 
         {/* 功能列表 */}

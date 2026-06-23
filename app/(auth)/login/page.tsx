@@ -119,6 +119,12 @@ export default function LoginPage() {
             )}
           </div>
 
+          <div className="text-right">
+            <Link href="/forgot-password" className="text-sm text-blue-600 hover:underline">
+              忘记密码？
+            </Link>
+          </div>
+
           {serverError && (
             <p className="text-sm text-red-600 bg-red-50 px-3 py-2 rounded-lg">
               {serverError}

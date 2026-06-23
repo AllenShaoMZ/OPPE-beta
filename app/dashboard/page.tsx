@@ -14,6 +14,7 @@ const statusLabel: Record<string, string> = {
   completed: '已完成',
   partial: '部分完成',
   failed: '构建失败',
+  cancelled: '已取消',
 }
 
 const statusColor: Record<string, string> = {
@@ -24,6 +25,7 @@ const statusColor: Record<string, string> = {
   completed: 'bg-green-100 text-green-700',
   partial: 'bg-orange-100 text-orange-700',
   failed: 'bg-red-100 text-red-700',
+  cancelled: 'bg-gray-200 text-gray-500',
 }
 
 export default async function DashboardPage() {

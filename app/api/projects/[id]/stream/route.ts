@@ -10,6 +10,7 @@ import { getBuilderPrompt, getQAPrompt } from '@/lib/prompts'
 import { runBrowserCheck, buildEvidenceQAPrompt } from '@/lib/qa-runner'
 import { startSandbox, stopSandbox } from '@/lib/sandbox'
 import { computeWaves, type BuildFeature } from '@/lib/build-coordinator'
+import { activeBuilds } from '@/lib/build-cancel'
 import type { ToolSchema, BuilderSelfAssessment } from '@/types'
 import fs from 'fs'
 import path from 'path'
@@ -282,6 +283,31 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
   const passedFeatureIds = new Set<number>()
   const MAX_ROUNDS = 3
 
+  /**
+   * 组合 AbortSignal：将超时信号与外部取消信号合并。
+   * 任一信号 abort 都会触发合并后的信号。
+   */
+  function composeSignal(timeoutMs: number, cancelSignal?: AbortSignal): AbortSignal {
+    const controller = new AbortController()
+    const timeoutId = setTimeout(() => {
+      controller.abort(new DOMException('Timeout', 'TimeoutError'))
+    }, timeoutMs)
+
+    if (cancelSignal) {
+      if (cancelSignal.aborted) {
+        clearTimeout(timeoutId)
+        controller.abort(cancelSignal.reason)
+      } else {
+        cancelSignal.addEventListener('abort', () => {
+          clearTimeout(timeoutId)
+          controller.abort(cancelSignal.reason)
+        }, { once: true })
+      }
+    }
+
+    return controller.signal
+  }
+
   /** 构建单个功能（含最多 MAX_ROUNDS 轮 Builder→QA 重试）。返回最终结果，不写盘。 */
   // project 和 activeConfig 在调用前已校验非空（route handler 顶部 401/400 返回）
   const _project = project!
@@ -293,6 +319,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
     push: (chunk: string) => void,
     outputDir: string | null,
     buildArtifactDir: string | null,
+    cancelSignal?: AbortSignal,
   ): Promise<{
     feature: typeof features[number]
     finalBuilderOutput: BuilderOutput
@@ -323,7 +350,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
           ),
           prompt: buildCodeBuilderPrompt(feature, criteria, _project.name, existingFiles, prevQA ?? undefined),
           maxTokens: 8192,
-          signal: AbortSignal.timeout(120_000),
+          signal: composeSignal(120_000, cancelSignal),
         })
         builderOutput = JSON.parse(stripFences(raw)) as BuilderOutput
         if (!Array.isArray(builderOutput.files)) builderOutput.files = []
@@ -381,7 +408,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
             model: _activeConfig.model, baseUrl: _activeConfig.baseUrl,
             system: getQAPrompt(_project.techStack ?? 'vanilla', true),
             prompt: buildEvidenceQAPrompt(feature.description, criteria, evidence, builderOutput.plan, builderOutput.selfAssessment),
-            maxTokens: 4096, signal: AbortSignal.timeout(120_000),
+            maxTokens: 4096, signal: composeSignal(120_000, cancelSignal),
           })
           qaOutput = JSON.parse(stripFences(raw)) as QAOutput
           // 标记为浏览器实测验证
@@ -397,7 +424,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
             model: _activeConfig.model, baseUrl: _activeConfig.baseUrl,
             system: getQAPrompt(_project.techStack ?? 'vanilla'),
             prompt: buildCodeQAPrompt(feature, criteria, qaFiles, builderOutput.plan, builderOutput.selfAssessment),
-            maxTokens: 4096, signal: AbortSignal.timeout(120_000),
+            maxTokens: 4096, signal: composeSignal(120_000, cancelSignal),
           })
           qaOutput = JSON.parse(stripFences(raw)) as QAOutput
           // 标记为 LLM 代码审查（非浏览器实测）
@@ -434,6 +461,10 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
 
       // 声明在 try 外，catch 里可访问以便失败时清理
       let buildArtifactDir: string | null = null
+
+      // 创建取消控制器并注册到全局 Map，允许 cancel API 中止本次构建
+      const cancelController = new AbortController()
+      activeBuilds.set(projectId, cancelController)
 
       // 监听客户端断开连接，及时释放资源
       request.signal.addEventListener('abort', () => {
@@ -514,6 +545,12 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
             totalWaves: waves.length,
           }))
 
+          // 检查是否已被取消
+          if (cancelController.signal.aborted) {
+            push(sseEvent({ type: 'cancelled', message: '构建已被用户取消' }))
+            break
+          }
+
           // 收集本波所有功能的结果（文件暂存内存，波结束后统一写盘避免冲突）
           const waveDeferred: Array<{
             feature: typeof features[number]
@@ -529,7 +566,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
               if (!feature) throw new Error(`Feature ${bf.featureId} not found`)
               const criteria = JSON.parse(feature.acceptanceCriteria ?? '[]') as string[]
               try {
-                return await buildSingleFeature(feature, criteria, push, outputDir, buildArtifactDir)
+                return await buildSingleFeature(feature, criteria, push, outputDir, buildArtifactDir, cancelController.signal)
               } catch (err) {
                 push(sseEvent({
                   type: 'error',
@@ -783,15 +820,20 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
         if (buildArtifactDir) {
           try { fs.rmSync(buildArtifactDir, { recursive: true, force: true }) } catch { /* non-critical */ }
         }
-        try {
-          await prisma.project.update({
-            where: { id: projectId },
-            data: { status: 'failed' },
-          })
-        } catch {
-          // 状态回写失败不阻断响应
+        // 区分取消与真实错误：取消由 cancel API 设置状态，这里只处理未取消的错误
+        if (!cancelController.signal.aborted) {
+          try {
+            await prisma.project.update({
+              where: { id: projectId },
+              data: { status: 'failed' },
+            })
+          } catch {
+            // 状态回写失败不阻断响应
+          }
         }
       } finally {
+        // 从全局活跃构建 Map 中注销
+        activeBuilds.delete(projectId)
         controller.close()
       }
     },
