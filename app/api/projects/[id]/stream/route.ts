@@ -41,6 +41,8 @@ interface QAOutput {
   scores: QAScores
   passes: boolean
   reason: string
+  /** QA 权威来源 — browser: 浏览器实际验证, llm_review: LLM 代码审查, sandbox: 沙箱最终验证 */
+  authority?: 'browser' | 'llm_review' | 'sandbox'
 }
 
 const SCHEMA_BUILDER_PROMPT = `你是一个数据建模专家。用户会给你一个工具名称和已实现的功能列表，你需要为该工具设计一个数据录入 Schema。
@@ -376,8 +378,10 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
             maxTokens: 4096, signal: AbortSignal.timeout(120_000),
           })
           qaOutput = JSON.parse(stripFences(raw)) as QAOutput
+          // 标记为浏览器实测验证
+          qaOutput.authority = 'browser'
         } catch {
-          qaOutput = { criteria_results: [], scores: { functional: 0, data_correctness: 0, ux: 0, visual: 0 }, passes: false, reason: 'QA 评估解析失败' }
+          qaOutput = { criteria_results: [], scores: { functional: 0, data_correctness: 0, ux: 0, visual: 0 }, passes: false, reason: 'QA 评估解析失败', authority: 'browser' }
         }
       } else {
         const qaFiles = collectedFiles.length > 0 ? collectedFiles : (outputDir ? readProjectFiles(outputDir) : [])
@@ -390,8 +394,10 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
             maxTokens: 4096, signal: AbortSignal.timeout(120_000),
           })
           qaOutput = JSON.parse(stripFences(raw)) as QAOutput
+          // 标记为 LLM 代码审查（非浏览器实测）
+          qaOutput.authority = 'llm_review'
         } catch {
-          qaOutput = { criteria_results: [], scores: { functional: 0, data_correctness: 0, ux: 0, visual: 0 }, passes: false, reason: 'QA 评估解析失败' }
+          qaOutput = { criteria_results: [], scores: { functional: 0, data_correctness: 0, ux: 0, visual: 0 }, passes: false, reason: 'QA 评估解析失败', authority: 'llm_review' }
         }
       }
 
