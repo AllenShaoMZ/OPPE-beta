@@ -29,7 +29,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     return NextResponse.json({ error: 'Project not found' }, { status: 404 })
   }
 
-  // 允许从 completed/failed 状态重建，也允许 building 状态恢复（服务器重启后 SSE 流已死）
+  // 允许从 completed/failed/partial 状态重建，也允许 building 状态恢复（服务器重启后 SSE 流已死）
 
   if (project.status === 'pending' || project.status === 'planning') {
     return NextResponse.json({ error: '项目尚未完成规划，无法重新构建' }, { status: 400 })

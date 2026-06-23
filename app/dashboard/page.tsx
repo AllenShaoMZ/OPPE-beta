@@ -12,6 +12,7 @@ const statusLabel: Record<string, string> = {
   planned: '已规划',
   building: '构建中',
   completed: '已完成',
+  partial: '部分完成',
   failed: '构建失败',
 }
 
@@ -21,6 +22,7 @@ const statusColor: Record<string, string> = {
   planned: 'bg-indigo-100 text-indigo-600',
   building: 'bg-yellow-100 text-yellow-700',
   completed: 'bg-green-100 text-green-700',
+  partial: 'bg-orange-100 text-orange-700',
   failed: 'bg-red-100 text-red-700',
 }
 
@@ -56,6 +58,7 @@ export default async function DashboardPage() {
   ])
 
   const completedProjects = projects.filter((p) => p.status === 'completed').length
+  const partialProjects = projects.filter((p) => p.status === 'partial').length
   const qaPassRate = totalFeaturesWithQA > 0
     ? Math.round((passedFeatures / totalFeaturesWithQA) * 100)
     : null
@@ -63,6 +66,7 @@ export default async function DashboardPage() {
   const stats = [
     { label: '总项目', value: projects.length, unit: '个' },
     { label: '已完成工具', value: completedProjects, unit: '个', highlight: completedProjects > 0 },
+    { label: '部分完成', value: partialProjects, unit: '个', highlight: false, warn: partialProjects > 0 },
     { label: '数据记录', value: totalRecords, unit: '条' },
     { label: 'QA 通过率', value: qaPassRate !== null ? `${qaPassRate}%` : '—', unit: '' },
   ]
@@ -94,7 +98,7 @@ export default async function DashboardPage() {
             {stats.map((s) => (
               <div key={s.label} className="bg-white rounded-xl border border-gray-200 shadow-sm px-5 py-4">
                 <p className="text-xs text-gray-500 mb-1">{s.label}</p>
-                <p className={`text-2xl font-bold ${s.highlight ? 'text-green-600' : 'text-gray-900'}`}>
+                <p className={`text-2xl font-bold ${s.highlight ? 'text-green-600' : s.warn ? 'text-orange-600' : 'text-gray-900'}`}>
                   {s.value}
                   {s.unit && <span className="text-sm font-normal text-gray-400 ml-1">{s.unit}</span>}
                 </p>
@@ -117,9 +121,9 @@ export default async function DashboardPage() {
             {projects.map((project) => (
               <div key={project.id} className="relative group">
                 <Link
-                  href={project.status === 'failed' ? `/projects/${project.id}/build` : `/projects/${project.id}`}
+                  href={project.status === 'failed' || project.status === 'partial' ? `/projects/${project.id}/build` : `/projects/${project.id}`}
                   className={`rounded-xl border bg-white p-5 shadow-sm hover:shadow-md transition-shadow block ${
-                    project.status === 'failed' ? 'border-red-300' : 'border-gray-200'
+                    project.status === 'failed' ? 'border-red-300' : project.status === 'partial' ? 'border-orange-300' : 'border-gray-200'
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2 mb-2">

@@ -146,7 +146,7 @@ export default async function BuildPage({ params }: BuildPageProps) {
   }
 
   const hasFailedFeatures = project.features.some((f) => !f.passes)
-  const showRebuildAll = project.status === 'failed' || project.status === 'completed'
+  const showRebuildAll = project.status === 'failed' || project.status === 'completed' || project.status === 'partial'
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -201,6 +201,8 @@ export default async function BuildPage({ params }: BuildPageProps) {
             ? 'bg-green-50 border-green-200'
             : project.status === 'failed'
             ? 'bg-red-50 border-red-200'
+            : project.status === 'partial'
+            ? 'bg-orange-50 border-orange-200'
             : 'bg-white border-blue-200'
         }`}>
           <div className="shrink-0">
@@ -235,6 +237,16 @@ export default async function BuildPage({ params }: BuildPageProps) {
               >
                 <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
               </svg>
+            ) : project.status === 'partial' ? (
+              <svg
+                className="h-8 w-8 text-orange-500"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                strokeWidth={2}
+              >
+                <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+              </svg>
             ) : (
               <svg
                 className="h-8 w-8 text-green-600"
@@ -251,23 +263,29 @@ export default async function BuildPage({ params }: BuildPageProps) {
             <h1 className={`text-base font-semibold ${
               project.status === 'completed' ? 'text-green-800'
               : project.status === 'failed' ? 'text-red-700'
+              : project.status === 'partial' ? 'text-orange-800'
               : 'text-gray-900'
             }`}>
               {project.status === 'building'
                 ? 'Builder Agent 正在构建功能...'
                 : project.status === 'failed'
                 ? '构建失败'
+                : project.status === 'partial'
+                ? '构建完成（部分功能未通过）'
                 : '构建完成！🎉'}
             </h1>
             <p className={`text-sm mt-0.5 ${
               project.status === 'completed' ? 'text-green-700'
               : project.status === 'failed' ? 'text-red-600'
+              : project.status === 'partial' ? 'text-orange-700'
               : 'text-gray-500'
             }`}>
               {project.status === 'completed'
                 ? `共 ${project.features.length} 个功能，全部验证通过 · ${project.name}`
                 : project.status === 'failed'
                 ? `构建过程中发生系统异常 · ${project.name}`
+                : project.status === 'partial'
+                ? `共 ${project.features.length} 个功能，${project.features.filter(f => f.passes).length} 个通过 · ${project.name}`
                 : project.name}
             </p>
           </div>
@@ -312,7 +330,7 @@ export default async function BuildPage({ params }: BuildPageProps) {
                       </p>
                     </div>
                     {/* 验证失败的功能显示「重试」按钮（completed 或 failed 状态均可重试） */}
-                    {!feature.passes && (project.status === 'completed' || project.status === 'failed') && (
+                    {!feature.passes && (project.status === 'completed' || project.status === 'failed' || project.status === 'partial') && (
                       <RetryButton projectId={projectId} featureId={feature.featureId} />
                     )}
                   </div>
@@ -332,19 +350,13 @@ export default async function BuildPage({ params }: BuildPageProps) {
           />
         )}
 
-        {/* 工具已就绪 + 使用手册（构建完成后显示） */}
+    // 展示「访问工具」（completed 或 partial 都显示）
         {project.status === 'completed' && (
           <div className="space-y-4 mt-6">
             {/* 工具访问卡片 */}
             <div className="bg-green-50 rounded-xl border border-green-200 shadow-sm p-6">
               <div className="flex items-center gap-3 mb-4">
-                <svg
-                  className="h-6 w-6 text-green-600 shrink-0"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  stroke="currentColor"
-                  strokeWidth={2}
-                >
+                <svg className="h-6 w-6 text-green-600 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                   <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4M7.835 4.697a3.42 3.42 0 001.946-.806 3.42 3.42 0 014.438 0 3.42 3.42 0 001.946.806 3.42 3.42 0 013.138 3.138 3.42 3.42 0 00.806 1.946 3.42 3.42 0 010 4.438 3.42 3.42 0 00-.806 1.946 3.42 3.42 0 01-3.138 3.138 3.42 3.42 0 00-1.946.806 3.42 3.42 0 01-4.438 0 3.42 3.42 0 00-1.946-.806 3.42 3.42 0 01-3.138-3.138 3.42 3.42 0 00-.806-1.946 3.42 3.42 0 010-4.438 3.42 3.42 0 00.806-1.946 3.42 3.42 0 013.138-3.138z" />
                 </svg>
                 <h2 className="text-base font-semibold text-green-800">工具已就绪！</h2>
@@ -352,21 +364,45 @@ export default async function BuildPage({ params }: BuildPageProps) {
               <p className="text-sm text-green-700 mb-4">
                 所有功能已构建并通过验证，您的工具现在可以访问了。
               </p>
-              <a
-                href={`/tools/${projectId}`}
-                className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 text-white text-sm font-medium rounded-lg hover:bg-green-700 transition-colors"
-              >
+              <a href={`/tools/${projectId}`} className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 text-white text-sm font-medium rounded-lg hover:bg-green-700 transition-colors">
                 访问工具
-                <svg
-                  className="w-4 h-4"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  stroke="currentColor"
-                  strokeWidth={2}
-                >
+                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                   <path strokeLinecap="round" strokeLinejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
                 </svg>
               </a>
+            </div>
+
+            {/* 使用手册 */}
+            <ManualCard
+              techStack={project.techStack ?? 'vanilla'}
+              outputDirectory={(project as { outputDirectory?: string | null }).outputDirectory}
+              projectName={project.name}
+            />
+          </div>
+        )}
+
+        {/* 「部分完成」状态：工具可访问但有功能未通过，显示警告 + 使用手册 */}
+        {project.status === 'partial' && (
+          <div className="space-y-4 mt-6">
+            {/* 部分完成警告 */}
+            <div className="bg-orange-50 rounded-xl border border-orange-200 shadow-sm p-6">
+              <div className="flex items-center gap-3 mb-4">
+                <svg className="h-6 w-6 text-orange-600 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                </svg>
+                <h2 className="text-base font-semibold text-orange-800">部分功能未通过验证</h2>
+              </div>
+              <p className="text-sm text-orange-700 mb-4">
+                共 {project.features.length} 个功能，其中 {project.features.filter(f => f.passes).length} 个通过，{project.features.filter(f => !f.passes).length} 个未通过。工具基础功能已可用，但部分功能可能需要重新构建。
+              </p>
+              <div className="flex items-center gap-3">
+                <a href={`/tools/${projectId}`} className="inline-flex items-center gap-2 px-4 py-2 bg-orange-600 text-white text-sm font-medium rounded-lg hover:bg-orange-700 transition-colors">
+                  访问工具
+                  <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+                  </svg>
+                </a>
+              </div>
             </div>
 
             {/* 使用手册 */}

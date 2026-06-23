@@ -670,9 +670,13 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
 
         push(sseEvent({ type: 'done', feature_id: 'all' }))
 
+        // 按实际结果区分状态：全部通过 → completed，部分失败 → partial
+        const allPassed = allFeatures.length > 0 && allFeatures.every((f) => f.passes || passedFeatureIds.has(f.id))
+        const finalStatus = allPassed ? 'completed' : 'partial'
+
         await prisma.project.update({
           where: { id: projectId },
-          data: { status: 'completed' },
+          data: { status: finalStatus },
         })
 
         const latestLog = await prisma.buildLog.findFirst({
