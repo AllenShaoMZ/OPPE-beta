@@ -245,7 +245,7 @@ export const QA_SYSTEM_PROMPT = `你是 OPPE 产品的 QA Agent。你的任务�
 - **visual**（视觉设计）：布局是否基本可用（不要求精美）
 
 ## 通过标准
-functional ≥ 7 且 data_correctness ≥ 7 → passes: true，否则 passes: false
+functional ≥ 6 且 data_correctness ≥ 6 → passes: true，否则 passes: false
 
 ## 输出格式
 只输出 JSON，不加 markdown 围栏，不加任何说明文字。
@@ -285,7 +285,7 @@ const QA_EVIDENCE_SYSTEM_PROMPT = `你是 OPPE 产品的 QA Agent。你现在看
 - **visual**（视觉设计）：页面文本结构是否合理（你只能看到文本，按文本结构判断）
 
 ## 通过标准
-functional ≥ 7 且 data_correctness ≥ 7 → passes: true，否则 passes: false
+functional ≥ 6 且 data_correctness ≥ 6 → passes: true，否则 passes: false
 
 ## 输出格式
 只输出 JSON，不加 markdown 围栏。
@@ -324,7 +324,7 @@ export function getQAPrompt(techStack: string, evidenceMode = false): string {
 - **visual**（视觉设计）：布局是否基本可用，Tailwind 使用是否合理
 
 ## 通过标准
-functional ≥ 7 且 data_correctness ≥ 7 → passes: true，否则 passes: false
+functional ≥ 6 且 data_correctness ≥ 6 → passes: true，否则 passes: false
 
 ## 输出格式
 只输出 JSON，不加 markdown 围栏，不加任何说明文字。

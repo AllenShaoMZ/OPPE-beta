@@ -379,6 +379,13 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
           const dest = safePath(outputDir, file.path)
           if (!dest) continue
           collectedFiles.push(file)
+          // 立即写盘 — QA 需要从磁盘读取文件进行浏览器验证
+          try {
+            fs.mkdirSync(path.dirname(dest), { recursive: true })
+            fs.writeFileSync(dest, file.content, 'utf-8')
+          } catch (writeErr) {
+            push(sseEvent({ type: 'error', message: `文件写入失败 ${file.path}: ${writeErr instanceof Error ? writeErr.message : '未知错误'}` }))
+          }
         }
         if (buildArtifactDir) {
           try {
