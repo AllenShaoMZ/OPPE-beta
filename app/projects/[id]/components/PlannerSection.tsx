@@ -3,6 +3,7 @@
 import { useState, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
 import { Dialog } from '@base-ui/react/dialog'
+import PlanningProgress from './PlanningProgress'
 
 interface Feature {
   id: number
@@ -188,9 +189,23 @@ export default function PlannerSection({ projectId, status, features, descriptio
       })
 
       if (!res.ok) {
-        throw new Error('规划失败，请稍后重试')
+        // 解析 API 返回的具体错误信息
+        let errorMsg = '规划失败，请稍后重试'
+        try {
+          const data = await res.json() as { error?: string; code?: string; retryable?: boolean }
+          if (data.error) {
+            errorMsg = data.error
+            // 追加可操作的提示
+            if (data.code === 'LLM_TIMEOUT') errorMsg += '（可重试）'
+            else if (data.code === 'LLM_RATE_LIMIT') errorMsg += ' — 请等待 1 分钟后重试'
+            else if (data.code === 'LLM_UNAUTHORIZED') errorMsg += ' — 请检查设置中的 API Key'
+            else if (data.code === 'LLM_INSUFFICIENT_QUOTA') errorMsg += ' — 请检查 API 余额'
+          }
+        } catch { /* ignore parse error */ }
+        throw new Error(errorMsg)
       }
 
+      // 规划成功 — 刷新页面展示 planned 状态的确认 UI
       router.refresh()
     } catch (err) {
       setError(err instanceof Error ? err.message : '规划失败，请稍后重试')
@@ -387,36 +402,9 @@ export default function PlannerSection({ projectId, status, features, descriptio
     )
   }
 
-  // 状态：planning — 显示加载动画
+  // 状态：planning — 显示加载动画 + 自动轮询
   if (status === 'planning') {
-    return (
-      <div className="rounded-xl border border-gray-200 bg-white p-8 text-center">
-        <div className="flex justify-center mb-4">
-          <svg
-            className="animate-spin h-8 w-8 text-blue-600"
-            xmlns="http://www.w3.org/2000/svg"
-            fill="none"
-            viewBox="0 0 24 24"
-          >
-            <circle
-              className="opacity-25"
-              cx="12"
-              cy="12"
-              r="10"
-              stroke="currentColor"
-              strokeWidth="4"
-            />
-            <path
-              className="opacity-75"
-              fill="currentColor"
-              d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"
-            />
-          </svg>
-        </div>
-        <p className="text-sm text-gray-600 font-medium">Planner 正在生成功能列表...</p>
-        <p className="text-xs text-gray-400 mt-1">通常需要 10–30 秒，请耐心等待</p>
-      </div>
-    )
+    return <PlanningProgress projectId={projectId} onRetry={handleStartPlanning} />
   }
 
   // 状态：completed — 展示功能列表，显示「追加功能」按钮（Feature 018）
