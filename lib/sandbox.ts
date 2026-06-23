@@ -86,10 +86,12 @@ export async function startSandbox(
   const port = findFreePort()
   const containerId = `oppe-sandbox-${projectId}-${randomUUID().slice(0, 8)}`
 
-  // 构建容器启动命令
+  // 构建容器启动命令（仅允许已知安全的技术栈）
   const devCommand = techStack === 'nextjs'
     ? `npx next dev --port ${port} --hostname 0.0.0.0`
-    : `npx vite --port ${port} --host 0.0.0.0`
+    : techStack === 'vite'
+    ? `npx vite --port ${port} --host 0.0.0.0`
+    : `echo 'Unknown tech stack' && exit 1`
 
   const shellCommand = `sh -c "npm install --prefer-offline 2>&1 && echo '---install-done---' && ${devCommand}"`
 
@@ -122,7 +124,11 @@ export async function startSandbox(
       techStack,
       startedAt: new Date(),
       timer: setTimeout(() => {
-        stopSandbox(containerId).catch(() => {})
+        stopSandbox(containerId).catch((err) => {
+          console.error(`[Sandbox] Failed to auto-cleanup container ${containerId}:`, err)
+          // 端口强制释放（容器可能已不存在但端口记录残留）
+          releasePort(port)
+        })
       }, SANDBOX_TIMEOUT_MS),
     }
     activeSandboxes.set(containerId, instance)

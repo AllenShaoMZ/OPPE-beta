@@ -327,11 +327,17 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
         })
         builderOutput = JSON.parse(stripFences(raw)) as BuilderOutput
         if (!Array.isArray(builderOutput.files)) builderOutput.files = []
-      } catch {
+      } catch (err) {
+        const errMsg = err instanceof Error ? err.message : String(err)
+        const agentErr = err instanceof AgentError ? err : null
+        const errorDetail = agentErr
+          ? `[${agentErr.code}] ${agentErr.message}（${agentErr.retryable ? '可重试' : '不可重试'}）`
+          : `Builder LLM 调用或解析失败：${errMsg}`
+        push(sseEvent({ type: 'error', message: errorDetail, code: agentErr?.code ?? 'JSON_PARSE_FAILED' }))
         builderOutput = {
           files: [],
-          plan: '实现方案解析失败，将使用默认方案继续',
-          selfAssessment: { criteria_results: [], notes: '' },
+          plan: errorDetail,
+          selfAssessment: { criteria_results: [], notes: errorDetail },
         }
       }
 
