@@ -105,3 +105,6 @@ export type SSEMessage =
   | { type: 'file_write'; feature_id: string; path: string }
   | { type: 'file_cleanup'; output_directory: string; removed: number }
   | { type: 'schema_error'; message: string }
+  | { type: 'wave_plan'; message: string; waves: number[]; totalWaves: number }
+  | { type: 'wave_start'; waveIndex: number; count: number; totalWaves: number }
+  | { type: 'wave_done'; waveIndex: number; passed: number; failed: number }

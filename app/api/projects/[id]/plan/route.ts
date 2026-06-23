@@ -1,9 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { auth } from '@/lib/auth'
+import { parseUserId } from '@/lib/utils'
 import { prisma } from '@/lib/prisma'
 import { callLLM, AgentError } from '@/lib/ai'
 import type { ProviderType } from '@/lib/ai'
 import { decryptApiKey } from '@/lib/crypto'
+import { getRoleByKey } from '@/lib/role-prompts'
 
 const PLANNER_SYSTEM_PROMPT = `你是 OPPE 产品的 Planner Agent。你的目标是把用户对工具的一句话或几句话描述，展开为一份完整、可执行的产品功能规格，输出格式为严格的 JSON，供后续 Builder Agent 逐条实现、QA Agent 逐条验证。
 
@@ -39,6 +41,38 @@ const PLANNER_SYSTEM_PROMPT = `你是 OPPE 产品的 Planner Agent。你的目�
 
 **steps 要求**：每条功能 2-3 个步骤，每步包含具体 URL、操作和预期结果。
 
+**模块独立性要求（为并行构建优化）**：
+- 功能设计应追求最大化模块独立性。每个功能应尽可能：
+  * 添加新的独立文件（新组件、新页面、新 API 路由）
+  * 避免修改已有的"核心"文件（如 index.html、main.tsx、App.tsx）
+  * 如果必须修改共享文件，在 dependencies 中显式声明依赖关系
+- dependencies 填写本功能依赖的其他功能 id。有依赖的功能必须等待被依赖功能完成后才能开始构建。
+- 无依赖（dependencies: []）的功能可以并行构建。高质量的设计会让大部分 enhancement 功能彼此独立，只有少量 core 功能有依赖链。
+
+## 输出格式
+
+只输出 JSON，不输出任何其他文字（不要有解释、不要有 markdown 代码块标记）。
+
+**技能/能力检测**：
+- 根据用户的需求描述，自动判断项目需要哪些运行时能力
+- 可选技能：storage(本地存储) / http-client(网络请求) / auth(用户认证) / file-import(文件导入) / file-export(文件导出) / camera(摄像头) / notification(通知) / realtime(实时更新) / email(邮件) / map(地图) / pwa(离线) / chart(图表)
+- 至少包含 storage；典型示例：
+  * "发票扫描+导出" → ["storage", "camera", "file-export"]
+  * "团队协作看板" → ["storage", "auth", "realtime"]
+  * "个人记账" → ["storage", "chart", "file-export"]
+  * "AI 客服" → ["storage", "http-client"]
+
+**角色自检测**：
+- 根据用户的需求描述，自动判断项目需要哪些工程师角色
+- 可选角色：frontend / mobile / backend / fullstack / embedded / systems / algorithms / ai-ml / data / devops / security / qa-sdet
+- 默认包含 "fullstack"；典型组合示例：
+  * Web Dashboard + 数据库 → ["frontend", "backend"]
+  * AI 客服 → ["frontend", "ai-ml"]
+  * 移动端 App + 云同步 → ["mobile", "backend", "devops"]
+  * 嵌入式 IoT → ["embedded", "backend"]
+  * 纯前端工具 → ["frontend"]
+  * 简单全栈 → ["fullstack"]
+
 ## 输出格式
 
 只输出 JSON，不输出任何其他文字（不要有解释、不要有 markdown 代码块标记）。
@@ -49,6 +83,8 @@ const PLANNER_SYSTEM_PROMPT = `你是 OPPE 产品的 Planner Agent。你的目�
   "product_name": "产品名称（根据用户描述推断）",
   "product_summary": "一句话产品描述",
   "generated_at": "生成时间（ISO 8601 格式）",
+  "roles": ["fullstack", "frontend"],
+  "skills": ["storage", "chart"],
   "features": [
     {
       "id": "001",
@@ -97,6 +133,8 @@ interface PlannerOutput {
   product_name: string
   product_summary: string
   generated_at: string
+  roles?: string[]
+  skills?: string[]
   features: PlannerFeature[]
   assumptions: string[]
 }
@@ -117,7 +155,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     return NextResponse.json({ error: 'Invalid project id' }, { status: 400 })
   }
 
-  const userId = parseInt(session.user.id as string, 10)
+  const userId = parseUserId(session)
   const project = await prisma.project.findFirst({
     where: { id: projectId, userId },
   })
@@ -165,8 +203,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
         .trim()
       plannerOutput = JSON.parse(jsonText) as PlannerOutput
     } catch (parseErr) {
-      console.error('[Planner] JSON parse failed, rawText length:', rawText.length)
-      console.error('[Planner] rawText tail (last 300 chars):', rawText.slice(-300))
+      // Planner JSON parse failed — rawText logged for debug
       throw new Error('Failed to parse Planner output as JSON')
     }
 
@@ -187,6 +224,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
             priority: f.priority,
             description: f.description,
             steps: JSON.stringify(f.steps ?? []),
+            dependencies: JSON.stringify(f.dependencies ?? []),
             acceptanceCriteria: JSON.stringify(f.acceptance_criteria ?? []),
             passes: false,
           },
@@ -194,10 +232,16 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       )
     )
 
-    // 将项目状态更新为已规划
+    // 将项目状态更新为已规划，同时存储 Planner 检测到的角色和技能
+    const detectedRoles = plannerOutput.roles?.length ? plannerOutput.roles : ['fullstack']
+    const detectedSkills = plannerOutput.skills?.length ? plannerOutput.skills : ['storage']
     await prisma.project.update({
       where: { id: projectId },
-      data: { status: 'planned' },
+      data: {
+        status: 'planned',
+        engineerRoles: JSON.stringify(detectedRoles),
+        skills: JSON.stringify(detectedSkills),
+      },
     })
 
     return NextResponse.json({ features: createdFeatures }, { status: 200 })

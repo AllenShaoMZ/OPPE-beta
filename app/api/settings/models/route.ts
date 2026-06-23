@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { auth } from '@/lib/auth'
+import { parseUserId } from '@/lib/utils'
 import { prisma } from '@/lib/prisma'
 import { z } from 'zod'
 import OpenAI from 'openai'
@@ -36,7 +37,7 @@ export async function POST(req: NextRequest) {
 
   // If caller sent a placeholder, use the active LLMConfig from DB
   if (!apiKey || apiKey === '__use_saved__') {
-    const userId = parseInt(session.user.id as string, 10)
+    const userId = parseUserId(session)
     const activeConfig = await prisma.lLMConfig.findFirst({ where: { userId, isActive: true } })
     if (!activeConfig) {
       return NextResponse.json({ error: '请先在设置中配置并激活一个 LLM 配置' }, { status: 400 })

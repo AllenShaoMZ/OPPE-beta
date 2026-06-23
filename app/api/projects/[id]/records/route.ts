@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { auth } from '@/lib/auth'
+import { parseUserId } from '@/lib/utils'
 import { prisma } from '@/lib/prisma'
 import { z } from 'zod'
 import type { ToolSchema } from '@/types'
@@ -27,7 +28,7 @@ export async function GET(_req: NextRequest, { params }: RouteParams) {
   }
 
   const session = await auth()
-  const userId = session?.user ? parseInt(session.user.id as string, 10) : null
+  const userId = session?.user ? parseUserId(session) : null
 
   const project = await resolveProject(projectId, userId)
   if (!project) {
@@ -53,7 +54,7 @@ export async function POST(req: NextRequest, { params }: RouteParams) {
   }
 
   const session = await auth()
-  const userId = session?.user ? parseInt(session.user.id as string, 10) : null
+  const userId = session?.user ? parseUserId(session) : null
 
   const project = await resolveProject(projectId, userId)
   if (!project) {
@@ -142,7 +143,7 @@ export async function DELETE(req: NextRequest, { params }: RouteParams) {
     return NextResponse.json({ error: 'Invalid body' }, { status: 400 })
   }
 
-  const userId = parseInt(session.user.id as string, 10)
+  const userId = parseUserId(session)
   const project = await prisma.project.findFirst({ where: { id: projectId, userId } })
   if (!project) {
     return NextResponse.json({ error: 'Project not found' }, { status: 404 })

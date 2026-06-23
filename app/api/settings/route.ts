@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { auth } from '@/lib/auth'
+import { parseUserId } from '@/lib/utils'
 import { prisma } from '@/lib/prisma'
 import { z } from 'zod'
 
@@ -9,7 +10,7 @@ export async function GET() {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
-  const userId = parseInt(session.user.id as string, 10)
+  const userId = parseUserId(session)
   const user = await prisma.user.findUnique({
     where: { id: userId },
     select: { name: true, email: true, anthropicApiKey: true, anthropicModel: true, anthropicBaseUrl: true, aiProviderType: true },
@@ -49,7 +50,7 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
-  const userId = parseInt(session.user.id as string, 10)
+  const userId = parseUserId(session)
   const body = await req.json()
   const parsed = patchSchema.safeParse(body)
   if (!parsed.success) {

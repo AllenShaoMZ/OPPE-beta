@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { auth } from '@/lib/auth'
+import { parseUserId } from '@/lib/utils'
 import { prisma } from '@/lib/prisma'
 
 // 追加功能需求的请求体 schema
@@ -43,7 +44,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
   }
 
   const { appendDescription } = parsed.data
-  const userId = parseInt(session.user.id as string, 10)
+  const userId = parseUserId(session)
 
   // 验证项目归属
   const project = await prisma.project.findFirst({

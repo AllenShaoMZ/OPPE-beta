@@ -133,7 +133,15 @@ export default async function ToolPage({ params }: ToolPageProps) {
               工具界面生成中，请稍后刷新页面
             </div>
 
-            {/* 功能列表（降级展示） */}
+            {/* 输出路径 + 功能列表（降级展示） */}
+            {project.outputDirectory && (
+              <div className="flex items-center gap-2 px-4 py-3 mb-4 bg-blue-50 border border-blue-100 rounded-xl text-sm">
+                <span className="text-blue-600 font-medium">📁 输出目录：</span>
+                <code className="text-xs text-blue-800 font-mono bg-blue-100 px-2 py-0.5 rounded">{project.outputDirectory}</code>
+                <span className="text-xs text-blue-500 ml-auto">README.md 已生成</span>
+              </div>
+            )}
+
             <div className="bg-white rounded-xl border border-gray-200 shadow-sm">
               <div className="px-6 py-4 border-b border-gray-100">
                 <h2 className="text-base font-semibold text-gray-900">

@@ -2,12 +2,14 @@ import { NextRequest } from 'next/server'
 import { auth } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { sseEvent } from '@/lib/sse'
+import { parseUserId } from '@/lib/utils'
 import { callLLM, AgentError } from '@/lib/ai'
 import type { ProviderType } from '@/lib/ai'
 import { decryptApiKey } from '@/lib/crypto'
 import { getBuilderPrompt, getQAPrompt } from '@/lib/prompts'
 import { runBrowserCheck, buildEvidenceQAPrompt } from '@/lib/qa-runner'
 import { startSandbox, stopSandbox } from '@/lib/sandbox'
+import { computeWaves, type BuildFeature } from '@/lib/build-coordinator'
 import type { ToolSchema, BuilderSelfAssessment } from '@/types'
 import fs from 'fs'
 import path from 'path'
@@ -229,7 +231,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
     })
   }
 
-  const userId = parseInt(session.user.id as string, 10)
+  const userId = parseUserId(session)
 
   const activeConfig = await prisma.lLMConfig.findFirst({ where: { userId, isActive: true } })
   if (!activeConfig) {
@@ -263,12 +265,154 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
     )
   }
 
-  const features = project.features
+  // 过滤掉已通过的功能（支持断点恢复：passes=true 的功能不再重建）
+  const allFeatures = project.features
+  const features = allFeatures.filter((f) => !f.passes)
+  if (features.length < allFeatures.length) {
+    // 有已通过的功能 → 这是恢复构建
+    const skipped = allFeatures.length - features.length
+    // 将已通过功能的 ID 记入 passedFeatureIds（用于 ToolSchema 生成）
+    allFeatures.filter((f) => f.passes).forEach((f) => passedFeatureIds.add(f.id))
+  }
   const rawOutputDir = (project as { outputDirectory?: string | null }).outputDirectory ?? null
   // Reject outputDirectory if it's not a safe absolute path
   const outputDir = rawOutputDir && isSafeOutputDir(rawOutputDir) ? rawOutputDir : null
   const passedFeatureIds = new Set<number>()
   const MAX_ROUNDS = 3
+
+  /** 构建单个功能（含最多 MAX_ROUNDS 轮 Builder→QA 重试）。返回最终结果，不写盘。 */
+  // project 和 activeConfig 在调用前已校验非空（route handler 顶部 401/400 返回）
+  const _project = project!
+  const _activeConfig = activeConfig!
+
+  async function buildSingleFeature(
+    feature: typeof features[number],
+    criteria: string[],
+    push: (chunk: string) => void,
+    outputDir: string | null,
+    buildArtifactDir: string | null,
+  ): Promise<{
+    feature: typeof features[number]
+    finalBuilderOutput: BuilderOutput
+    finalQAOutput: QAOutput
+    collectedFiles: GeneratedFile[]
+  }> {
+    let prevQA: QAOutput | null = null
+    let finalBuilderOutput: BuilderOutput | null = null
+    let finalQAOutput: QAOutput | null = null
+    const collectedFiles: GeneratedFile[] = []
+
+    for (let round = 1; round <= MAX_ROUNDS; round++) {
+      push(sseEvent({ type: 'builder_start', feature_id: feature.featureId, description: feature.description, round }))
+
+      const existingFiles = outputDir ? readProjectFiles(outputDir) : []
+
+      let builderOutput: BuilderOutput
+      try {
+        const raw = await callLLM({
+          providerType,
+          apiKey: decryptApiKey(_activeConfig.apiKey),
+          model: _activeConfig.model,
+          baseUrl: _activeConfig.baseUrl,
+          system: getBuilderPrompt(
+            _project.techStack ?? 'vanilla',
+            JSON.parse((_project as { engineerRoles?: string }).engineerRoles ?? '["fullstack"]') as string[],
+            JSON.parse((_project as { skills?: string }).skills ?? '["storage"]') as string[]
+          ),
+          prompt: buildCodeBuilderPrompt(feature, criteria, _project.name, existingFiles, prevQA ?? undefined),
+          maxTokens: 8192,
+          signal: AbortSignal.timeout(120_000),
+        })
+        builderOutput = JSON.parse(stripFences(raw)) as BuilderOutput
+        if (!Array.isArray(builderOutput.files)) builderOutput.files = []
+      } catch {
+        builderOutput = {
+          files: [],
+          plan: '实现方案解析失败，将使用默认方案继续',
+          selfAssessment: { criteria_results: [], notes: '' },
+        }
+      }
+
+      if (outputDir && builderOutput.files.length > 0) {
+        for (const file of builderOutput.files) {
+          const dest = safePath(outputDir, file.path)
+          if (!dest) continue
+          collectedFiles.push(file)
+        }
+        if (buildArtifactDir) {
+          try {
+            fs.writeFileSync(
+              path.join(buildArtifactDir, `${feature.featureId}-r${round}-builder.json`),
+              JSON.stringify(builderOutput, null, 2), 'utf-8'
+            )
+          } catch { /* non-critical */ }
+        }
+      }
+
+      push(sseEvent({
+        type: 'builder_result', feature_id: feature.featureId,
+        report: builderOutput.plan, selfAssessment: builderOutput.selfAssessment, round,
+      }))
+
+      push(sseEvent({ type: 'qa_start', feature_id: feature.featureId, description: feature.description, round }))
+
+      let qaOutput: QAOutput
+
+      // vanilla: Playwright 实测；nextjs/vite: LLM 代码审查
+      if (_project.techStack === 'vanilla' && outputDir) {
+        const indexPath = path.join(outputDir, 'index.html')
+        const evidence = await runBrowserCheck(indexPath)
+        if (evidence.loaded) {
+          push(sseEvent({ type: 'progress', message: `浏览器验证：页面 "${evidence.pageTitle}" 加载成功，控制台错误 ${evidence.consoleErrors.length} 条` }))
+        } else {
+          push(sseEvent({ type: 'progress', message: `浏览器验证：页面加载失败 — ${evidence.loadError ?? '未知错误'}` }))
+        }
+        try {
+          const raw = await callLLM({
+            providerType, apiKey: decryptApiKey(_activeConfig.apiKey),
+            model: _activeConfig.model, baseUrl: _activeConfig.baseUrl,
+            system: getQAPrompt(_project.techStack ?? 'vanilla', true),
+            prompt: buildEvidenceQAPrompt(feature.description, criteria, evidence, builderOutput.plan, builderOutput.selfAssessment),
+            maxTokens: 4096, signal: AbortSignal.timeout(120_000),
+          })
+          qaOutput = JSON.parse(stripFences(raw)) as QAOutput
+        } catch {
+          qaOutput = { criteria_results: [], scores: { functional: 0, data_correctness: 0, ux: 0, visual: 0 }, passes: false, reason: 'QA 评估解析失败' }
+        }
+      } else {
+        const qaFiles = collectedFiles.length > 0 ? collectedFiles : (outputDir ? readProjectFiles(outputDir) : [])
+        try {
+          const raw = await callLLM({
+            providerType, apiKey: decryptApiKey(_activeConfig.apiKey),
+            model: _activeConfig.model, baseUrl: _activeConfig.baseUrl,
+            system: getQAPrompt(_project.techStack ?? 'vanilla'),
+            prompt: buildCodeQAPrompt(feature, criteria, qaFiles, builderOutput.plan, builderOutput.selfAssessment),
+            maxTokens: 4096, signal: AbortSignal.timeout(120_000),
+          })
+          qaOutput = JSON.parse(stripFences(raw)) as QAOutput
+        } catch {
+          qaOutput = { criteria_results: [], scores: { functional: 0, data_correctness: 0, ux: 0, visual: 0 }, passes: false, reason: 'QA 评估解析失败' }
+        }
+      }
+
+      if (buildArtifactDir) {
+        try {
+          fs.writeFileSync(path.join(buildArtifactDir, `${feature.featureId}-r${round}-qa.json`), JSON.stringify(qaOutput, null, 2), 'utf-8')
+        } catch { /* non-critical */ }
+      }
+
+      finalBuilderOutput = builderOutput
+      finalQAOutput = qaOutput
+      if (qaOutput.passes) break
+
+      if (round < MAX_ROUNDS) {
+        prevQA = qaOutput
+        push(sseEvent({ type: 'qa_fail_retry', feature_id: feature.featureId, round, reason: qaOutput.reason, scores: qaOutput.scores }))
+      }
+    }
+
+    return { feature, finalBuilderOutput: finalBuilderOutput!, finalQAOutput: finalQAOutput!, collectedFiles }
+  }
 
   const stream = new ReadableStream({
     async start(controller) {
@@ -279,6 +423,15 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
       // 声明在 try 外，catch 里可访问以便失败时清理
       let buildArtifactDir: string | null = null
 
+      // 监听客户端断开连接，及时释放资源
+      request.signal.addEventListener('abort', () => {
+        if (buildArtifactDir) {
+          try { fs.rmSync(buildArtifactDir, { recursive: true, force: true }) } catch { /* non-critical */ }
+        }
+        // 尝试关闭 controller（可能已被 finally 关闭）
+        try { controller.close() } catch { /* already closed */ }
+      })
+
       try {
         // 若有输出目录，准备 .oppe-build 子目录
         if (outputDir) {
@@ -288,187 +441,122 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
 
         let progressLog = ''
 
-        for (const feature of features) {
-          const criteria = JSON.parse(feature.acceptanceCriteria ?? '[]') as string[]
-          let prevQA: QAOutput | null = null
-          let finalBuilderOutput: BuilderOutput | null = null
-          let finalQAOutput: QAOutput | null = null
+        // ── 依赖图分析 → 波次分组 ───────────────────────────────────────
+        const buildFeatures: BuildFeature[] = features.map((f) => ({
+          id: f.id,
+          featureId: f.featureId,
+          description: f.description,
+          steps: f.steps,
+          acceptanceCriteria: f.acceptanceCriteria,
+          passes: f.passes,
+          dependencies: JSON.parse(f.dependencies ?? '[]') as string[],
+        }))
+        const waves = computeWaves(buildFeatures)
+        push(sseEvent({
+          type: 'wave_plan',
+          message: `构建计划：${waves.length} 个波次，最大并行度 ${Math.max(...waves.map((w) => w.features.length))}`,
+          waves: waves.map((w) => w.features.length),
+          totalWaves: waves.length,
+        }))
 
-          for (let round = 1; round <= MAX_ROUNDS; round++) {
-            // ── Builder ────────────────────────────────────────────────
-            push(sseEvent({ type: 'builder_start', feature_id: feature.featureId, description: feature.description, round }))
+        // 记录前面波次中失败的功能，后续波次中依赖它们的功能将被跳过
+        const failedDepIds = new Set<string>()
 
-            // Read existing files from outputDir to give Builder context
-            const existingFiles = outputDir ? readProjectFiles(outputDir) : []
-
-            let builderOutput: BuilderOutput
-            try {
-              const raw = await callLLM({
-                providerType,
-                apiKey: decryptApiKey(activeConfig.apiKey),
-                model: activeConfig.model,
-                baseUrl: activeConfig.baseUrl,
-                system: getBuilderPrompt(project.techStack ?? 'vanilla'),
-                prompt: buildCodeBuilderPrompt(feature, criteria, project.name, existingFiles, prevQA ?? undefined),
-                maxTokens: 8192,
-                signal: AbortSignal.timeout(120_000),
-              })
-              builderOutput = JSON.parse(stripFences(raw)) as BuilderOutput
-              if (!Array.isArray(builderOutput.files)) {
-                builderOutput.files = []
-              }
-            } catch {
-              builderOutput = {
-                files: [],
-                plan: '实现方案解析失败，将使用默认方案继续',
-                selfAssessment: { criteria_results: [], notes: '' },
-              }
-            }
-
-            // Write generated files to disk
-            const writtenFiles: GeneratedFile[] = []
-            if (outputDir && builderOutput.files.length > 0) {
-              for (const file of builderOutput.files) {
-                const dest = safePath(outputDir, file.path)
-                if (!dest) continue
-                try {
-                  fs.mkdirSync(path.dirname(dest), { recursive: true })
-                  fs.writeFileSync(dest, file.content, 'utf-8')
-                  writtenFiles.push(file)
-                  push(sseEvent({ type: 'file_write', feature_id: feature.featureId, path: file.path }))
-                } catch {
-                  // skip unwritable files
-                }
-              }
-              // Save builder report to artifact dir
-              if (buildArtifactDir) {
-                try {
-                  fs.writeFileSync(
-                    path.join(buildArtifactDir, `${feature.featureId}-r${round}-builder.json`),
-                    JSON.stringify(builderOutput, null, 2),
-                    'utf-8'
-                  )
-                } catch {
-                  // non-critical
-                }
-              }
-            }
-
+        for (const wave of waves) {
+          // 提前标记：依赖已失败功能的本波功能将被跳过
+          const blockedBfs = wave.features.filter((bf) =>
+            bf.dependencies.some((depId) => failedDepIds.has(depId))
+          )
+          for (const bf of blockedBfs) {
+            const blockedFeature = features.find((f) => f.featureId === bf.featureId)
+            if (!blockedFeature) continue
             push(sseEvent({
-              type: 'builder_result',
-              feature_id: feature.featureId,
-              report: builderOutput.plan,
-              selfAssessment: builderOutput.selfAssessment,
-              round,
+              type: 'qa_result',
+              feature_id: bf.featureId,
+              passes: false,
+              description: blockedFeature.description,
+              errorMessage: `依赖的功能未通过验证：${bf.dependencies.filter((d) => failedDepIds.has(d)).join(', ')}`,
+              scores: { functional: 0, data_correctness: 0, ux: 0, visual: 0 },
             }))
+            await prisma.feature.update({
+              where: { id: blockedFeature.id },
+              data: {
+                buildReport: JSON.stringify({ files: [], plan: '依赖功能失败，跳过构建', selfAssessment: { criteria_results: [], notes: '' } }),
+                qaReport: JSON.stringify({ criteria_results: [], scores: { functional: 0, data_correctness: 0, ux: 0, visual: 0 }, passes: false, reason: `依赖的功能未通过验证` }),
+                passes: false,
+              },
+            })
+            failedDepIds.add(bf.featureId)
+          }
 
-            // ── QA ──────────────────────────────────────────────────────
-            push(sseEvent({ type: 'qa_start', feature_id: feature.featureId, description: feature.description, round }))
+          // 过滤掉被阻止的功能，只构建可构建的
+          const buildableFeatures = wave.features.filter((bf) => !blockedBfs.includes(bf))
+          if (buildableFeatures.length === 0) {
+            push(sseEvent({ type: 'wave_done', waveIndex: wave.waveIndex, passed: 0, failed: blockedBfs.length }))
+            continue
+          }
+          push(sseEvent({
+            type: 'wave_start',
+            waveIndex: wave.waveIndex,
+            count: wave.features.length,
+            totalWaves: waves.length,
+          }))
 
-            let qaOutput: QAOutput
+          // 收集本波所有功能的结果（文件暂存内存，波结束后统一写盘避免冲突）
+          const waveDeferred: Array<{
+            feature: typeof features[number]
+            finalBuilderOutput: BuilderOutput
+            finalQAOutput: QAOutput
+            deferredFiles: GeneratedFile[]
+          }> = []
 
-            // vanilla 项目：用 Playwright 实际打开页面验证
-            if (project.techStack === 'vanilla' && outputDir) {
-              const indexPath = path.join(outputDir, 'index.html')
-              const evidence = await runBrowserCheck(indexPath)
-
-              if (evidence.loaded) {
-                push(sseEvent({
-                  type: 'progress',
-                  message: `浏览器验证：页面 "${evidence.pageTitle}" 加载成功，控制台错误 ${evidence.consoleErrors.length} 条`,
-                }))
-              } else {
-                push(sseEvent({
-                  type: 'progress',
-                  message: `浏览器验证：页面加载失败 — ${evidence.loadError ?? '未知错误'}`,
-                }))
-              }
-
+          // ── 波内并行：Promise.allSettled（单功能崩溃不拖垮整波）──────
+          const waveSettled = await Promise.allSettled(
+            buildableFeatures.map(async (bf) => {
+              const feature = features.find((f) => f.featureId === bf.featureId)
+              if (!feature) throw new Error(`Feature ${bf.featureId} not found`)
+              const criteria = JSON.parse(feature.acceptanceCriteria ?? '[]') as string[]
               try {
-                const raw = await callLLM({
-                  providerType,
-                  apiKey: decryptApiKey(activeConfig.apiKey),
-                  model: activeConfig.model,
-                  baseUrl: activeConfig.baseUrl,
-                  system: getQAPrompt(project.techStack ?? 'vanilla', true),
-                  prompt: buildEvidenceQAPrompt(
-                    feature.description,
-                    criteria,
-                    evidence,
-                    builderOutput.plan,
-                    builderOutput.selfAssessment
-                  ),
-                  maxTokens: 4096,
-                  signal: AbortSignal.timeout(120_000),
-                })
-                qaOutput = JSON.parse(stripFences(raw)) as QAOutput
-              } catch {
-                qaOutput = {
-                  criteria_results: [],
-                  scores: { functional: 0, data_correctness: 0, ux: 0, visual: 0 },
-                  passes: false,
-                  reason: 'QA 评估解析失败',
+                return await buildSingleFeature(feature, criteria, push, outputDir, buildArtifactDir)
+              } catch (err) {
+                push(sseEvent({
+                  type: 'error',
+                  message: `功能 ${bf.featureId} 构建异常：${err instanceof Error ? err.message : '未知错误'}`,
+                }))
+                return {
+                  feature,
+                  finalBuilderOutput: { files: [], plan: '构建异常', selfAssessment: { criteria_results: [], notes: '' } } as BuilderOutput,
+                  finalQAOutput: { criteria_results: [], scores: { functional: 0, data_correctness: 0, ux: 0, visual: 0 }, passes: false, reason: `构建异常：${err instanceof Error ? err.message : '未知错误'}` } as QAOutput,
+                  collectedFiles: [] as GeneratedFile[],
                 }
               }
-            } else {
-              // nextjs / vite：LLM 审查代码文本（沙箱验证在构建完成后整体执行）
-              const qaFiles = writtenFiles.length > 0 ? writtenFiles : (outputDir ? readProjectFiles(outputDir) : [])
+            })
+          )
 
+          // 收集结果（只处理 fulfilled 的结果）
+          for (const settled of waveSettled) {
+            if (settled.status !== 'fulfilled') continue
+            const { feature, finalBuilderOutput, finalQAOutput, collectedFiles } = settled.value
+            const deferredFiles = collectedFiles.length > 0 ? collectedFiles : (finalBuilderOutput?.files ?? [])
+            waveDeferred.push({ feature, finalBuilderOutput, finalQAOutput, deferredFiles })
+          }
+
+        // ── 波内所有功能完成 → 统一写盘 + 入库 ──────────────────────────
+        for (const { feature, finalBuilderOutput, finalQAOutput, deferredFiles } of waveDeferred) {
+          // 写文件到磁盘
+          if (outputDir && deferredFiles.length > 0) {
+            for (const file of deferredFiles) {
+              const dest = safePath(outputDir, file.path)
+              if (!dest) continue
               try {
-                const raw = await callLLM({
-                  providerType,
-                  apiKey: decryptApiKey(activeConfig.apiKey),
-                  model: activeConfig.model,
-                  baseUrl: activeConfig.baseUrl,
-                  system: getQAPrompt(project.techStack ?? 'vanilla'),
-                  prompt: buildCodeQAPrompt(feature, criteria, qaFiles, builderOutput.plan, builderOutput.selfAssessment),
-                  maxTokens: 4096,
-                  signal: AbortSignal.timeout(120_000),
-                })
-                qaOutput = JSON.parse(stripFences(raw)) as QAOutput
-              } catch {
-                qaOutput = {
-                  criteria_results: [],
-                  scores: { functional: 0, data_correctness: 0, ux: 0, visual: 0 },
-                  passes: false,
-                  reason: 'QA 评估解析失败',
-                }
-              }
-            }
-
-            // Save QA report to artifact dir
-            if (buildArtifactDir) {
-              try {
-                fs.writeFileSync(
-                  path.join(buildArtifactDir, `${feature.featureId}-r${round}-qa.json`),
-                  JSON.stringify(qaOutput, null, 2),
-                  'utf-8'
-                )
-              } catch {
-                // non-critical
-              }
-            }
-
-            finalBuilderOutput = builderOutput
-            finalQAOutput = qaOutput
-
-            if (qaOutput.passes) break
-
-            // QA 未通过且还有剩余轮次
-            if (round < MAX_ROUNDS) {
-              prevQA = qaOutput
-              push(sseEvent({
-                type: 'qa_fail_retry',
-                feature_id: feature.featureId,
-                round,
-                reason: qaOutput.reason,
-                scores: qaOutput.scores,
-              }))
+                fs.mkdirSync(path.dirname(dest), { recursive: true })
+                fs.writeFileSync(dest, file.content, 'utf-8')
+                push(sseEvent({ type: 'file_write', feature_id: feature.featureId, path: file.path }))
+              } catch { /* skip */ }
             }
           }
 
-          // Save final results to DB
-          const passes = finalQAOutput!.passes
+          const passes = finalQAOutput.passes
           await prisma.feature.update({
             where: { id: feature.id },
             data: {
@@ -479,22 +567,20 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
           })
           if (passes) passedFeatureIds.add(feature.id)
 
-          // Append to progress.txt in artifact dir
+          // progress.txt
           if (buildArtifactDir) {
             try {
-              const sc = finalQAOutput!.scores
+              const sc = finalQAOutput.scores
               const scoreSummary = `functional=${sc.functional}, data=${sc.data_correctness}, ux=${sc.ux}, visual=${sc.visual}`
               const statusIcon = passes ? '✅' : '❌'
               progressLog += `[${feature.featureId}] ${feature.description}\n`
               progressLog += `状态: ${statusIcon} ${passes ? '通过' : '失败'} | QA 分数: ${scoreSummary}\n`
-              if (!passes && finalQAOutput!.reason) {
-                progressLog += `失败原因: ${finalQAOutput!.reason}\n`
+              if (!passes && finalQAOutput.reason) {
+                progressLog += `失败原因: ${finalQAOutput.reason}\n`
               }
               progressLog += '\n'
               fs.writeFileSync(path.join(buildArtifactDir, 'progress.txt'), progressLog, 'utf-8')
-            } catch {
-              // non-critical
-            }
+            } catch { /* non-critical */ }
           }
 
           push(sseEvent({
@@ -502,10 +588,23 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
             feature_id: feature.featureId,
             passes,
             description: feature.description,
-            errorMessage: passes ? undefined : finalQAOutput!.reason,
-            scores: finalQAOutput!.scores,
+            errorMessage: passes ? undefined : finalQAOutput.reason,
+            scores: finalQAOutput.scores,
           }))
         }
+
+        // 将本波失败的功能 ID 计入黑名单，下一波依赖检查用
+        for (const d of waveDeferred) {
+          if (!d.finalQAOutput.passes) failedDepIds.add(d.feature.featureId)
+        }
+
+        push(sseEvent({
+          type: 'wave_done',
+          waveIndex: wave.waveIndex,
+          passed: waveDeferred.filter((d) => d.finalQAOutput.passes).length,
+          failed: waveDeferred.filter((d) => !d.finalQAOutput.passes).length,
+        }))
+        } // end for (const wave of waves)
 
         // ── nextjs / vite：沙箱最终验证 ──────────────────────────────
         if (project.techStack !== 'vanilla' && outputDir) {
@@ -541,6 +640,34 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
           }
         }
 
+        // ── 构建后自动验证：实际打开工具确认可用 ──────────────────────
+        if (outputDir && project.techStack === 'vanilla') {
+          try {
+            const indexPath = path.join(outputDir, 'index.html')
+            if (fs.existsSync(indexPath)) {
+              const smoke = await runBrowserCheck(indexPath)
+              if (smoke.loaded) {
+                push(sseEvent({
+                  type: 'progress',
+                  message: `✅ 工具可用性验证通过：页面 "${smoke.pageTitle}" 加载成功`,
+                }))
+              } else {
+                push(sseEvent({
+                  type: 'progress',
+                  message: `⚠️ 工具可用性验证失败：${smoke.loadError ?? '页面未加载'}`,
+                }))
+              }
+            } else {
+              push(sseEvent({ type: 'progress', message: '⚠️ 未找到 index.html，工具可能无法直接使用' }))
+            }
+          } catch (smokeErr) {
+            push(sseEvent({
+              type: 'progress',
+              message: `⚠️ 可用性验证异常：${smokeErr instanceof Error ? smokeErr.message : '未知'}`,
+            }))
+          }
+        }
+
         push(sseEvent({ type: 'done', feature_id: 'all' }))
 
         await prisma.project.update({
@@ -557,9 +684,41 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
             where: { id: latestLog.id },
             data: {
               status: 'completed',
-              notes: `构建完成，共验证 ${features.length} 个功能`,
+              notes: `构建完成，共验证 ${allFeatures.length} 个功能`,
             },
           })
+        }
+
+        // 生成 README.md 使用手册到输出目录
+        if (outputDir) {
+          try {
+            const techLabel = project.techStack === 'vanilla' ? '单页 Web 工具' : project.techStack === 'nextjs' ? 'Next.js 全栈项目' : 'Vite + React 前端'
+            const roleList = (() => {
+              try { const r = JSON.parse((project as { engineerRoles?: string }).engineerRoles ?? '["fullstack"]') as string[]; return r.join('、') } catch { return 'fullstack' }
+            })()
+            const readme = [
+              `# ${project.name}`,
+              ``,
+              `> 由 OPPE 自动生成 · ${techLabel}`,
+              `> 检测角色：${roleList}`,
+              ``,
+              `## 已实现功能`,
+              ...Array.from(passedFeatureIds).map((fid) => {
+                const f = allFeatures.find((af) => af.id === fid)
+                return f ? `- ✅ ${f.description}` : `- ✅ ${fid}`
+              }),
+              ``,
+              `## 如何运行`,
+              project.techStack === 'vanilla'
+                ? '双击 `index.html` 即可在浏览器中打开使用。'
+                : `\`\`\`bash\ncd ${outputDir}\nnpm install\nnpm run dev\n\`\`\``,
+              ``,
+              `---`,
+              `生成时间：${new Date().toISOString()}`,
+            ].join('\n')
+            fs.writeFileSync(path.join(outputDir, 'README.md'), readme, 'utf-8')
+            push(sseEvent({ type: 'file_write', feature_id: 'manual', path: 'README.md' }))
+          } catch { /* non-critical */ }
         }
 
         // 清理 .oppe-build/ 目录
@@ -574,9 +733,9 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
           }
         }
 
-        // 后台生成 ToolSchema（保留，用于 OPPE 内置工具渲染器）
+        // 后台生成 ToolSchema（全部已通过功能，含 resume 前已完成的）
         try {
-          const passedFeatures = features.filter((f) => passedFeatureIds.has(f.id))
+          const passedFeatures = allFeatures.filter((f) => passedFeatureIds.has(f.id))
           const featuresText = passedFeatures.map((f) => `- ${f.description}`).join('\n')
           const raw = await callLLM({
             providerType,

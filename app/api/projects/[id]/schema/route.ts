@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { auth } from '@/lib/auth'
+import { parseUserId } from '@/lib/utils'
 import { prisma } from '@/lib/prisma'
 import { callLLM } from '@/lib/ai'
 import type { ProviderType } from '@/lib/ai'
@@ -47,7 +48,7 @@ export async function POST(_req: NextRequest, { params }: RouteParams) {
   const projectId = parseInt(id, 10)
   if (isNaN(projectId)) return NextResponse.json({ error: 'Invalid project id' }, { status: 400 })
 
-  const userId = parseInt(session.user.id as string, 10)
+  const userId = parseUserId(session)
 
   const [project, userRecord] = await Promise.all([
     prisma.project.findFirst({

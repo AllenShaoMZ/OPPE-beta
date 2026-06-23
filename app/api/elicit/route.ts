@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { auth } from '@/lib/auth'
+import { parseUserId } from '@/lib/utils'
 import { prisma } from '@/lib/prisma'
 import { callLLM, AgentError } from '@/lib/ai'
 import type { ProviderType } from '@/lib/ai'
@@ -120,7 +121,7 @@ export async function POST(req: NextRequest) {
   const session = await auth()
   if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const userId = parseInt(session.user.id as string, 10)
+  const userId = parseUserId(session)
 
   const body = await req.json()
   const parsed = requestSchema.safeParse(body)
@@ -143,7 +144,7 @@ export async function POST(req: NextRequest) {
       baseUrl: activeConfig.baseUrl,
       system: ELICITOR_SYSTEM_PROMPT,
       prompt: buildPrompt(initial_description, rounds),
-      maxTokens: 1024,
+      maxTokens: 4096,
       signal: AbortSignal.timeout(30_000),
     })
 

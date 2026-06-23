@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { auth } from '@/lib/auth'
+import { parseUserId } from '@/lib/utils'
 import { prisma } from '@/lib/prisma'
 import { z } from 'zod'
 
@@ -26,7 +27,7 @@ export async function PATCH(req: NextRequest, { params }: RouteParams) {
     return NextResponse.json({ error: 'Invalid body' }, { status: 400 })
   }
 
-  const userId = parseInt(session.user.id as string, 10)
+  const userId = parseUserId(session)
   const project = await prisma.project.findFirst({ where: { id: projectId, userId } })
   if (!project) {
     return NextResponse.json({ error: 'Project not found' }, { status: 404 })

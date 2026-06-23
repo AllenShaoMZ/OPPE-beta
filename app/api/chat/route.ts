@@ -1,9 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { auth } from '@/lib/auth'
+import { parseUserId } from '@/lib/utils'
 import { prisma } from '@/lib/prisma'
 import { callLLM } from '@/lib/ai'
 import type { ProviderType } from '@/lib/ai'
+import { decryptApiKey } from '@/lib/crypto'
 
 const messageSchema = z.object({
   role: z.enum(['user', 'assistant']),
@@ -46,7 +48,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: message }, { status: 400 })
   }
 
-  const userId = parseInt(session.user.id as string, 10)
+  const userId = parseUserId(session)
   const activeConfig = await prisma.lLMConfig.findFirst({ where: { userId, isActive: true } })
   if (!activeConfig) {
     return NextResponse.json({ error: '请先在设置中配置并激活一个 LLM 配置' }, { status: 400 })
@@ -66,12 +68,12 @@ export async function POST(request: NextRequest) {
   try {
     const replyText = await callLLM({
       providerType,
-      apiKey: activeConfig.apiKey,
+      apiKey: decryptApiKey(activeConfig.apiKey),
       model: activeConfig.model,
       baseUrl: activeConfig.baseUrl,
       system: CHAT_SYSTEM_PROMPT,
       prompt,
-      maxTokens: 1024,
+      maxTokens: 4096,
     })
 
     let suggestedDescription: string | null = null

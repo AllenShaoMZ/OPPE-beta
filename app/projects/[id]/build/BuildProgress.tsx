@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import type { SSEMessage, BuilderSelfAssessment } from '@/types'
+import RetryButton from './RetryButton'
 
 interface BuildProgressProps {
   projectId: number
@@ -24,6 +25,10 @@ export default function BuildProgress({ projectId, totalFeatures, outputDirector
   const [done, setDone] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [connecting, setConnecting] = useState(true)
+  const reconnectRef = useRef(0)
+  const MAX_RECONNECT = 5
+  const [reconnecting, setReconnecting] = useState(false)
+  const [retryId, setRetryId] = useState(0)
   const [qaStatusMap, setQAStatusMap] = useState<Map<string, QAStatus>>(new Map())
   const [currentQADesc, setCurrentQADesc] = useState<string | null>(null)
   const [currentBuilderDesc, setCurrentBuilderDesc] = useState<string | null>(null)
@@ -48,7 +53,13 @@ export default function BuildProgress({ projectId, totalFeatures, outputDirector
       try {
         const data = JSON.parse(event.data as string) as SSEMessage
 
-        if (data.type === 'progress') {
+        if (data.type === 'wave_plan') {
+          setMessages((prev) => [...prev, `__WAVE_PLAN__${data.totalWaves}__${Math.max(...data.waves)}`])
+        } else if (data.type === 'wave_start') {
+          setMessages((prev) => [...prev, `__WAVE_START__${data.waveIndex}__${data.count}__${data.totalWaves}`])
+        } else if (data.type === 'wave_done') {
+          setMessages((prev) => [...prev, `__WAVE_DONE__${data.waveIndex}__${data.passed}__${data.failed}`])
+        } else if (data.type === 'progress') {
           setMessages((prev) => [...prev, data.message])
         } else if (data.type === 'builder_start') {
           setQAStatusMap((prev) => {
@@ -113,9 +124,25 @@ export default function BuildProgress({ projectId, totalFeatures, outputDirector
       }
     }
 
-    es.onerror = () => { es.close() }
-    return () => { es.close() }
-  }, [projectId])
+    es.onerror = () => {
+      es.close()
+      reconnectRef.current += 1
+      if (reconnectRef.current <= MAX_RECONNECT) {
+        setReconnecting(true)
+        setTimeout(() => {
+          setRetryId((prev) => prev + 1)
+        }, 3000)
+      } else {
+        setError('连接失败，已重试 5 次。请刷新页面重试。')
+        setConnecting(false)
+        setReconnecting(false)
+      }
+    }
+    return () => {
+      reconnectRef.current = MAX_RECONNECT + 1
+      es.close()
+    }
+  }, [projectId, retryId])
 
   const completedCount = Array.from(qaStatusMap.values()).filter(
     (s) => s === 'passed' || s === 'failed'
@@ -153,6 +180,64 @@ export default function BuildProgress({ projectId, totalFeatures, outputDirector
         )}
       </div>
 
+      {/* Dashboard 汇总面板 */}
+      {(done || failedCount > 0 || passedCount > 0) && (
+        <div className="px-6 py-3 border-b border-gray-100 bg-gray-50/50">
+          <div className="flex items-center gap-4 flex-wrap">
+            <span className="text-xs font-semibold text-gray-500">构建状态</span>
+            <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${
+              done
+                ? failedCount > 0 ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700'
+                : 'bg-blue-100 text-blue-700'
+            }`}>
+              {done ? (failedCount > 0 ? `${failedCount} 个失败` : '全部通过 ✓') : '进行中...'}
+            </span>
+
+            {passedCount > 0 && (
+              <span className="text-xs text-green-600 font-medium">
+                ✓ {passedCount} 通过
+              </span>
+            )}
+            {failedCount > 0 && (
+              <span className="text-xs text-red-600 font-medium">
+                ✗ {failedCount} 失败
+              </span>
+            )}
+
+            {/* 一键重试所有失败（并行） */}
+            {done && failedCount > 0 && (
+              <button
+                onClick={async () => {
+                  const failedEntries = qaEntries.filter(([, s]) => s === 'failed')
+                  await Promise.all(
+                    failedEntries.map(async ([fid]) => {
+                      try {
+                        const res = await fetch(`/api/projects/${projectId}/features/${fid}/retry`, { method: 'POST' })
+                        const data = await res.json() as { passes: boolean; scores: QAScores; reason: string }
+                        setQAStatusMap((prev) => {
+                          const next = new Map(prev)
+                          next.set(fid, data.passes ? 'passed' : 'failed')
+                          return next
+                        })
+                        if (data.passes) {
+                          setErrorMessages((prev) => { const n = { ...prev }; delete n[fid]; return n })
+                        } else {
+                          setErrorMessages((prev) => ({ ...prev, [fid]: data.reason }))
+                        }
+                        if (data.scores) setQaScores((prev) => ({ ...prev, [fid]: data.scores }))
+                      } catch { /* skip */ }
+                    })
+                  )
+                }}
+                className="text-xs px-3 py-1 bg-orange-100 text-orange-700 border border-orange-200 rounded-lg hover:bg-orange-200 transition-colors font-medium"
+              >
+                重试全部失败 ({failedCount})
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Builder 正在实现 横幅 */}
       {currentBuilderDesc && (
         <div className="px-6 py-3 flex items-center gap-2 bg-blue-50 border-b border-blue-100">
@@ -181,6 +266,47 @@ export default function BuildProgress({ projectId, totalFeatures, outputDirector
       {/* 进度列表 */}
       <ul className="divide-y divide-gray-50 max-h-[32rem] overflow-y-auto">
         {messages.map((msg, index) => {
+          // 波次分隔线（wave_plan / wave_start / wave_done）
+          if (msg.startsWith('__WAVE_PLAN__')) {
+            const [, total, maxP] = msg.split('__')
+            return (
+              <li key={index} className="px-6 py-2.5 bg-indigo-50 border-b border-indigo-100">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-semibold text-indigo-600">📋</span>
+                  <span className="text-xs text-indigo-700">
+                    {total} 个波次 · 最大并行 {maxP} 个功能
+                  </span>
+                </div>
+              </li>
+            )
+          }
+          if (msg.startsWith('__WAVE_START__')) {
+            const [, wi, count, total] = msg.split('__')
+            return (
+              <li key={index} className="px-6 py-2 bg-gradient-to-r from-blue-50 to-white border-b border-blue-100">
+                <div className="flex items-center gap-2">
+                  <div className="w-1.5 h-1.5 rounded-full bg-blue-500 animate-pulse" />
+                  <span className="text-xs font-semibold text-blue-700">
+                    第 {Number(wi) + 1}/{total} 波 · {count} 个功能并行构建
+                  </span>
+                </div>
+              </li>
+            )
+          }
+          if (msg.startsWith('__WAVE_DONE__')) {
+            const [, wi, passed, failed] = msg.split('__')
+            return (
+              <li key={index} className="px-6 py-2 bg-green-50/50 border-b border-green-100">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs">✅</span>
+                  <span className="text-xs text-green-700">
+                    第 {Number(wi) + 1} 波完成 · {passed} 通过 · {failed} 失败
+                  </span>
+                </div>
+              </li>
+            )
+          }
+
           const qaEntry = qaEntries[index]
           const featureId = qaEntry?.[0]
           const qaStatus: QAStatus | undefined = qaEntry?.[1]
@@ -270,6 +396,35 @@ export default function BuildProgress({ projectId, totalFeatures, outputDirector
                       {errorMessages[featureId]}
                     </div>
                   )}
+                  {/* 失败时显示重试按钮（构建过程中也可使用） */}
+                  {qaStatus === 'failed' && (
+                    <div className="flex justify-end">
+                      <RetryButton
+                        projectId={projectId}
+                        featureId={featureId}
+                        onResult={(r) => {
+                          setQAStatusMap((prev) => {
+                            const next = new Map(prev)
+                            next.set(featureId, r.passes ? 'passed' : 'failed')
+                            return next
+                          })
+                          if (r.passes) {
+                            setErrorMessages((prev) => {
+                              const next = { ...prev }
+                              delete next[featureId]
+                              return next
+                            })
+                          } else {
+                            setErrorMessages((prev) => ({ ...prev, [featureId]: r.reason }))
+                          }
+                          if (r.scores) {
+                            setQaScores((prev) => ({ ...prev, [featureId]: r.scores }))
+                          }
+                        }}
+                      />
+                    </div>
+                  )}
+
                   {/* Builder 方案摘要 */}
                   {builderPlan && (
                     <div className="px-3 py-2 bg-gray-50 rounded-lg text-xs text-gray-600 border border-gray-100">
@@ -282,6 +437,21 @@ export default function BuildProgress({ projectId, totalFeatures, outputDirector
             </li>
           )
         })}
+
+        {/* 重连提示 */}
+        {reconnecting && (
+          <li className="px-6 py-3 bg-yellow-50 border-b border-yellow-100">
+            <div className="flex items-center gap-2">
+              <svg className="animate-spin w-4 h-4 text-yellow-500" fill="none" viewBox="0 0 24 24">
+                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+              </svg>
+              <span className="text-sm text-yellow-700">
+                连接中断，正在重连（第 {reconnectRef.current}/{MAX_RECONNECT} 次）...
+              </span>
+            </div>
+          </li>
+        )}
 
         {messages.length === 0 && !done && !error && (
           <li className="px-6 py-4 text-sm text-gray-400 text-center">

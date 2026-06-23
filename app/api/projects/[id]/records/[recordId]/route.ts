@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { auth } from '@/lib/auth'
+import { parseUserId } from '@/lib/utils'
 import { prisma } from '@/lib/prisma'
 
 interface RouteParams {
@@ -27,7 +28,7 @@ export async function PATCH(req: NextRequest, { params }: RouteParams) {
     return NextResponse.json({ error: 'Invalid id' }, { status: 400 })
   }
 
-  const userId = parseInt(session.user.id as string, 10)
+  const userId = parseUserId(session)
   const project = await getProjectForUser(projectId, userId)
   if (!project) return NextResponse.json({ error: 'Project not found' }, { status: 404 })
 
@@ -57,7 +58,7 @@ export async function DELETE(_req: NextRequest, { params }: RouteParams) {
     return NextResponse.json({ error: 'Invalid id' }, { status: 400 })
   }
 
-  const userId = parseInt(session.user.id as string, 10)
+  const userId = parseUserId(session)
   const project = await getProjectForUser(projectId, userId)
   if (!project) return NextResponse.json({ error: 'Project not found' }, { status: 404 })
 

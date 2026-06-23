@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { auth } from '@/lib/auth'
+import { parseUserId } from '@/lib/utils'
 import { prisma } from '@/lib/prisma'
 import { z } from 'zod'
 import bcryptjs from 'bcryptjs'
@@ -25,7 +26,7 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ error: parsed.error.issues[0]?.message ?? 'Invalid input' }, { status: 400 })
   }
 
-  const userId = parseInt(session.user.id as string, 10)
+  const userId = parseUserId(session)
   const user = await prisma.user.findUnique({ where: { id: userId }, select: { password: true } })
   if (!user) {
     return NextResponse.json({ error: 'User not found' }, { status: 404 })

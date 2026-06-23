@@ -1,6 +1,8 @@
 import { auth } from '@/lib/auth'
 import { redirect, notFound } from 'next/navigation'
 import { prisma } from '@/lib/prisma'
+import { getRoleByKey } from '@/lib/role-prompts'
+import { getSkill } from '@/lib/skills'
 import BuildProgress from './BuildProgress'
 import RetryButton from './RetryButton'
 import RebuildAllButton from './RebuildAllButton'
@@ -158,6 +160,35 @@ export default async function BuildPage({ params }: BuildPageProps) {
               ← 返回
             </a>
             <span className="text-gray-900 font-semibold truncate">OPPE</span>
+            {(() => {
+              let roles: string[] = []
+              try { roles = JSON.parse((project as { engineerRoles?: string }).engineerRoles ?? '[]') as string[] } catch {}
+              if (roles.length === 0) return null
+              return (
+                <div className="flex items-center gap-1 ml-4">
+                  {roles.map((r) => {
+                    const info = getRoleByKey(r)
+                    return (
+                      <span key={r} className="text-xs px-1.5 py-0.5 rounded bg-purple-100 text-purple-700 font-medium">
+                        {info?.label ?? r}
+                      </span>
+                    )
+                  })}
+                  {(() => {
+                    let skills: string[] = []
+                    try { skills = JSON.parse((project as { skills?: string }).skills ?? '[]') as string[] } catch {}
+                    return skills.map((s) => {
+                      const info = getSkill(s)
+                      return (
+                        <span key={s} className="text-xs px-1.5 py-0.5 rounded bg-amber-100 text-amber-700 font-medium">
+                          {info?.icon}
+                        </span>
+                      )
+                    })
+                  })()}
+                </div>
+              )
+            })()}
           </div>
           {showRebuildAll && <RebuildAllButton projectId={projectId} />}
         </div>
@@ -280,8 +311,8 @@ export default async function BuildPage({ params }: BuildPageProps) {
                         {feature.description}
                       </p>
                     </div>
-                    {/* Feature 019：验证失败的功能显示「重试」按钮（仅在 completed 状态下才有意义）*/}
-                    {!feature.passes && project.status === 'completed' && (
+                    {/* 验证失败的功能显示「重试」按钮（completed 或 failed 状态均可重试） */}
+                    {!feature.passes && (project.status === 'completed' || project.status === 'failed') && (
                       <RetryButton projectId={projectId} featureId={feature.featureId} />
                     )}
                   </div>

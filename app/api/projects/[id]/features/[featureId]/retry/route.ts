@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { auth } from '@/lib/auth'
+import { parseUserId } from '@/lib/utils'
 import { prisma } from '@/lib/prisma'
 import { callLLM } from '@/lib/ai'
 import type { ProviderType } from '@/lib/ai'
@@ -88,7 +89,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     return NextResponse.json({ error: '无效的项目 ID' }, { status: 400 })
   }
 
-  const userId = parseInt(session.user.id as string, 10)
+  const userId = parseUserId(session)
 
   const [project, activeConfig] = await Promise.all([
     prisma.project.findFirst({ where: { id: projectId, userId } }),
@@ -147,7 +148,11 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       apiKey: decryptApiKey(activeConfig.apiKey),
       model: activeConfig.model,
       baseUrl: activeConfig.baseUrl,
-      system: getBuilderPrompt((project as { techStack?: string }).techStack ?? 'vanilla'),
+      system: getBuilderPrompt(
+        (project as { techStack?: string }).techStack ?? 'vanilla',
+        JSON.parse((project as { engineerRoles?: string }).engineerRoles ?? '["fullstack"]') as string[],
+        JSON.parse((project as { skills?: string }).skills ?? '["storage"]') as string[]
+      ),
       prompt: builderPrompt,
       maxTokens: 8192,
       signal: AbortSignal.timeout(120_000),

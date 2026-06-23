@@ -1,3 +1,255 @@
+[2026-06-04-VIII]
+角色：主 Agent（UX 打磨）
+完成功能：
+  - 并行化"重试全部失败"：for...of → Promise.all，N 个失败功能同时重试
+  - 波次可视化分隔：wave_plan/wave_start/wave_done 渲染为彩色分隔条
+    * wave_plan: 靛蓝背景「N 个波次 · 最大并行 M 个功能」
+    * wave_start: 蓝色渐变 + 脉冲圆点「第 N/M 波 · K 个功能并行构建」
+    * wave_done: 绿色背景「第 N 波完成 · A 通过 · B 失败」
+  - dev server 验证：npm run dev 启动正常，热重载零错误
+
+当前可运行状态：✅ 正常（tsc --noEmit 零错误，dev server 4 次编译通过）
+
+[2026-06-04-VII]
+角色：主 Agent（缺口补齐）
+完成功能：
+  一、依赖失败传播（stream/route.ts）：
+    - 维护 failedDepIds 集合，每波完成后收集失败 featureId
+    - 下一波开始时检查依赖：依赖已失败的功能 → blocked（跳过构建）
+    - blocked 功能推送 sseEvent qa_result（passes=false, errorMessage 说明依赖原因）
+    - 写入数据库：buildReport 标记「依赖功能失败，跳过构建」
+
+  二、构建断点恢复：
+    rebuild（POST /api/projects/[id]/rebuild）：
+      - 允许 building 状态触发（服务器重启后 SSE 流已死）
+      - 已通过（passes=true）的功能不重置
+      - buildLog 标注「恢复构建，已完成 N/M 个功能」
+    stream（GET /api/projects/[id]/stream）：
+      - 自动跳过已通过功能（passes=true → 不进入构建队列）
+      - passedFeatureIds 预填已完成功能（用于 ToolSchema 生成）
+      - 剩余未通过功能正常进入波次构建
+
+  三、显示自动检测角色：
+    - 项目详情页（page.tsx）：紫色标签展示 Planner 检测的角色组合
+      eg: 检测角色：[前端开发工程师] [后端开发工程师]
+    - 构建进度页（build/page.tsx）：header 区域紫色标签展示
+    - 使用 getRoleByKey 解析角色 key → 中文名称
+
+当前可运行状态：✅ 正常（tsc --noEmit 零错误）
+
+[2026-06-04-VI]
+角色：主 Agent（稳健性 — Promise.allSettled）
+完成功能：
+  - Promise.all → Promise.allSettled：单功能崩溃不拖垮整波
+  - 每个 Builder 调用包裹 try-catch，异常时构造 fallback 结果
+  - 异常信息通过 SSE error 事件推送给前端
+  - 结果收集只处理 fulfilled，rejected 静默跳过
+
+当前可运行状态：✅ 正常（tsc --noEmit 零错误）
+
+[2026-06-04-V]
+角色：主 Agent（真并行 Builder — Promise.all）
+完成功能：
+  核心变更：波内功能从串行 for-of 改为 Promise.all 真并行执行
+
+  一、提取 buildSingleFeature() 函数（stream/route.ts）：
+    - 将原来 ~180 行的内联 Builder+QA+重试逻辑提取为独立 async 函数
+    - 函数签名清晰：输入 feature/criteria/push/outputDir/buildArtifactDir
+    - 返回 { feature, finalBuilderOutput, finalQAOutput, collectedFiles }
+    - 文件暂存内存（collectedFiles），不写盘
+
+  二、Promise.all 并行调度：
+    旧：for (const bf of wave.features) { await buildSingleFeature(...) }
+    新：const results = await Promise.all(
+           wave.features.map(bf => buildSingleFeature(bf, ...))
+         )
+    效果：同波 N 个 Builder LLM 调用同时发出，网络等待时间 ×1 而非 ×N
+
+  三、波内文件安全：
+    - 构建中：各 Builder 文件存内存（collectedFiles 数组）
+    - 波完成后：统一写盘（波间无文件冲突风险）
+    - 数据库写入：波完成后逐功能入库
+
+  四、类型安全：
+    - project! 和 activeConfig! 前捕获为非空局部变量 _project / _activeConfig
+    - tsc --noEmit 零错误
+
+  并行效果量化（假设单功能 Builder 20s，QA 10s）：
+    串行（5 功能）：(20+10)×5 = 150s
+    波次并行（Wave 0: 2功能 + Wave 1: 3功能）：
+      Wave 0: max(20+10, 20+10) = 30s
+      Wave 1: max(30, 30, 30)   = 30s
+      总计: 60s（快了 2.5×）
+
+架构全景：
+  computeWaves(features) → 波次分组
+  for wave in waves:
+    Promise.all(wave.map(buildSingleFeature))  ← 真并行
+    统一写盘 → 入库 → SSE事件 → 下一波
+
+当前可运行状态：✅ 正常（tsc --noEmit 零错误）
+
+[2026-06-04-IV]
+角色：主 Agent（自动多角色检测）
+完成功能：
+  核心变更：用户无需手动选择角色 — Planner 自动分析需求并检测所需工程师角色组合
+
+  一、Schema 变更：
+    - Project.engineerRole(String) → engineerRoles(String, JSON 数组)
+    - 默认值: '["fullstack"]'，数据库通过 prisma db push --accept-data-loss 同步
+
+  二、Planner 自动检测（plan/route.ts）：
+    - 新增「角色自检测」规则：根据需求描述自动判断项目需要的角色组合
+    - 示例映射：
+      Web Dashboard + 数据库 → ["frontend", "backend"]
+      AI 客服 → ["frontend", "ai-ml"]
+      嵌入式 IoT → ["embedded", "backend"]
+    - PlannerOutput 接口新增 `roles?: string[]`
+    - Planner 返回的角色写入 Project.engineerRoles
+
+  三、多角色组合（lib/role-prompts.ts）：
+    - 新增 getCombinedRolePrompt(keys: string[]): 拼接多个角色提示词
+    - 单角色直接返回，多角色用分隔线拼接
+    - getBuilderPrompt() 签名改为接收 string[] 数组
+
+  四、移除手动选择：
+    - POST /api/projects schema 删除 engineerRole 字段
+    - ElicitorFlow：删除角色选择 UI 和 ROLES import
+    - page.tsx：handleComplete 回到 3 参数签名
+    - stream/route.ts + retry/route.ts：读取 engineerRoles 数组传入 getBuilderPrompt
+
+设计原则：Agent knows best — 不让用户猜应该用哪个角色，
+系统自动分析需求场景，组合合适的专业角色
+
+下一步建议：无
+当前可运行状态：✅ 正常（tsc --noEmit 零错误）
+
+[2026-06-04-III]
+角色：主 Agent（波次并行 Builder 架构）
+完成功能：
+  一、核心架构 — 波次并行构建
+    依赖图分析：
+      - lib/build-coordinator.ts: computeWaves() 根据 Feature.dependencies 将功能分组为波次
+      - 同波功能互不依赖 → 可安全并行；不同波按依赖顺序串行
+      - 循环依赖兜底：剩余功能放入最后一个警告波
+
+    数据模型：
+      - Feature 表新增 dependencies 字段（JSON 数组），迁移 20260604142059_add_feature_dependencies
+      - Plan route 现在持久化 dependencies 到数据库
+
+    构建流程重构（stream/route.ts）：
+      旧：for feature in features → Builder → QA → 写盘 → 入库
+      新：computeWaves() → for wave in waves
+              → for feature in wave.features → Builder → QA（文件暂存内存）
+              → 波完成后：统一写盘 + 入库 + push qa_result
+              → push wave_done 事件
+      SSE 新增 3 种事件类型：wave_plan / wave_start / wave_done
+      BuildProgress 前端显示波次进度
+
+  二、提示词优化 — 模块独立性
+    Planner（plan/route.ts）：
+      - 新增「模块独立性要求」：鼓励创建独立文件，减少共享文件修改
+      - 显式声明依赖关系以实现并行构建
+      - 无依赖功能可并行，高质量设计让大部分 enhancement 功能彼此独立
+
+    Builder（lib/prompts.ts，3 种技术栈）：
+      - 新增「并行隔离规则」段
+      - vanilla：新 JS/CSS 放独立目录，HTML 片段用 feature-XXX 注释包裹
+      - nextjs：独立组件文件 + API Route，页面只做引用组合
+      - vite：独立组件，App.tsx 只加 import + 引用
+
+  三、SSE 类型扩展
+    types/index.ts：新增 wave_plan / wave_start / wave_done 消息类型
+
+架构效果（以 5 个功能为例）：
+  串行：001→002→003→004→005  （5x LLM 等待时间）
+  波次：
+    Wave 1: [001, 002]  并行  （1x 等待）
+    Wave 2: [003, 004]  并行  （1x 等待）
+    Wave 3: [005]        串行  （1x 等待）
+  总等待：5x → 3x（提升 40%+）
+
+注意事项：
+  - 当前同波功能仍为顺序执行（for of 循环），真并行需要下一步提取 buildFeatureWithRetry() + Promise.all
+  - 波次分组依赖 Planner 正确设置 dependencies 字段
+  - 无 dependencies 的遗留数据：所有功能进入 Wave 0（同波顺序 = 兼容旧行为）
+
+下一步建议：
+  1. 提取 buildFeatureWithRetry() 异步函数 → Promise.all 实现真并行
+  2. 添加 ParallelBuilder 悬停提示：「等待其他 Builder 完成...」状态
+  3. 量化测试：用包含 10+ 功能的项目对比串行 vs 波次并行的端到端耗时
+当前可运行状态：✅ 正常（tsc --noEmit 零错误，向后兼容）
+
+[2026-06-04-II]
+角色：主 Agent（构建质量控制）
+完成功能：
+  一、构建过程实时重试（BuildProgress 增强）：
+    - BuildProgress 内嵌 RetryButton：QA 验证失败的功能在展开详情区域直接显示「重试」按钮
+    - 点击重试后调用 POST /api/projects/[id]/features/[featureId]/retry，即时更新本地 QA 状态（passes/scores/errorMessages）
+    - 无需等待全部构建完成，构建过程中随时可对失败功能进行重试
+
+  二、SSE 断线自动重连：
+    - es.onerror 改为延迟 3 秒自动重连（通过 retryId 状态触发 useEffect 重建 EventSource）
+    - 最多 5 次重连，超出后显示「连接失败，已重试 5 次。请刷新页面重试。」
+    - 重连过程中屏幕显示黄色提示条「连接中断，正在重连（第 N/5 次）...」
+
+  三、构建Dashboard 汇总面板：
+    - 进度条下方新增状态栏：显示 pass/fail 计数、构建状态徽标（进行中/全部通过/失败数）
+    - 一键重试所有失败：批量串行调用 retry API，更新本地状态
+    - 按钮文案「重试全部失败 (N)」
+
+  四、BuildPage 放宽重试条件：
+    - RetryButton 从仅 completed 可用 → completed 或 failed 状态均可显示
+    - 构建失败后用户可逐个重试问题功能，无需完整重建
+
+  五、ElicitorFlow 构建角色选择 UI（承接上次会话的剩余 editing）：
+    - 引入 ROLES/ROLEINFO，2 列 grid 展示 12 个角色，紫色主题
+    - handleComplete 签名扩展为 4 参数，传递 engineerRole
+
+遇到问题：
+  - multi_edit 队列机制与单文件 edit_file 行为不一致，需要用户 /apply 批准
+  - Prisma Client generate 在 Windows 上遇 EPERM 文件锁 → cmd /c del 释放后解决
+
+下一步建议：
+  1. 测试完整流程：创建新项目 → 选角色 → Planner → Builder → 查看 Dashboard → 手动重试失败
+  2. 考虑为 stream/route 添加「连续失败阈值」→ 3 个功能连续失败自动暂停（emit feature_blocked）
+  3. 失败原因分析：统计哪些类型的验收标准最容易失败，调整 Planner/Builer 提示词
+当前可运行状态：✅ 正常（tsc --noEmit 零错误）
+
+[2026-06-04-I]
+角色：主 Agent（阻塞修复 + 角色系统）
+完成功能：
+  一、修复 4 个代码审查阻塞问题：
+    🔴 1. chat/route.ts API Key 解密：引入 decryptApiKey 正确解密 LLM API Key（之前直接传密文）
+    🔴 2. init.sh sed 分隔符冲突：改用 python3 字符串替换，避免 base64 输出含 / 导致 NEXTAUTH_SECRET 替换失败（~46% 概率）
+    🔴 3. SSE abort 处理：stream/route.ts ReadableStream 新增 request.signal abort 监听，用户导航离开时清理 buildArtifactDir 并释放资源
+    🔴 4. Prisma Schema Cascade 删除：7 处 @relation 添加 onDelete: Cascade（LLMConfig、Project、Feature、BuildLog、ToolSchema、ToolRecord×2），已生成迁移 20260604133429_add_cascade_deletes
+
+  二、集成角色提示词系统：
+    架构：
+      - lib/role-prompts.ts：12 个工程师角色的结构化数据（按 key 索引），来源 docs/角色提示词_中文版.md
+      - prisma/schema.prisma：Project 表新增 engineerRole 字段（默认 fullstack），迁移 20260604132150_add_engineer_role
+      - POST /api/projects：接受 engineerRole 写入数据库
+      - Plan route：根据 engineerRole 注入 Planner 上下文（"当前项目将交给 X 角色开发"）
+      - getBuilderPrompt(techStack, engineerRole?)：有角色时将其专业提示词插入技术提示词之前
+      - stream/route.ts + retry/route.ts：均传递 engineerRole 给 Builder
+      - ElicitorFlow：确认页面新增 12 角色选择器（2 列 grid，紫色主题）
+    影响范围：
+      - 新建项目时可选择角色，默认全栈工程师
+      - Planner 按角色视角生成功能列表
+      - Builder 按角色工程规范写代码（如前端角色会关注 WCAG/Web Vitals/响应式）
+    角色列表：frontend / mobile / backend / fullstack / embedded / systems / algorithms / ai-ml / data / devops / security / qa-sdet
+
+遇到问题：
+  - Windows 上 Prisma Client generate 遇 EPERM 文件锁 → 通过 cmd /c del 释放后重新生成解决
+  - multi_edit 队列机制 — 部分批量编辑被 queued 等待审核，改为逐条 edit_file 应用
+
+下一步建议：
+  1. 运行 npm run dev 验证创建新项目时的角色选择流程
+  2. 完整跑一次带角色选择的端到端构建（Planner → Builder → QA）
+  3. 考虑根据 engineerRole 自动推荐 techStack（如 mobile → vite，backend → nextjs）
+当前可运行状态：✅ 正常（tsc --noEmit 零错误，3 个新 migration 已生成）
+
 [2026-06-02]
 角色：主 Agent（全量代码审查）
 完成功能：对 OPPE 项目进行全面代码审查 + 安全审查

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { auth } from '@/lib/auth'
+import { parseUserId } from '@/lib/utils'
 import { prisma } from '@/lib/prisma'
 import { z } from 'zod'
 import { encryptApiKey } from '@/lib/crypto'
@@ -18,7 +19,7 @@ export async function GET() {
   const session = await auth()
   if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const userId = parseInt(session.user.id as string, 10)
+  const userId = parseUserId(session)
   const configs = await prisma.lLMConfig.findMany({
     where: { userId },
     orderBy: { createdAt: 'asc' },
@@ -32,7 +33,7 @@ export async function POST(req: NextRequest) {
   const session = await auth()
   if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const userId = parseInt(session.user.id as string, 10)
+  const userId = parseUserId(session)
   const body = await req.json()
   const parsed = createSchema.safeParse(body)
   if (!parsed.success) {

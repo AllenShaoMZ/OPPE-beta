@@ -1,6 +1,8 @@
 import { auth } from '@/lib/auth'
 import { redirect, notFound } from 'next/navigation'
 import { prisma } from '@/lib/prisma'
+import { getRoleByKey } from '@/lib/role-prompts'
+import { getSkill } from '@/lib/skills'
 import PlannerSection from './components/PlannerSection'
 import BuildHistory from './components/BuildHistory'
 import BuildReport from './components/BuildReport'
@@ -63,6 +65,55 @@ export default async function ProjectPage({ params }: ProjectPageProps) {
               {project.description}
             </p>
           )}
+
+          {/* 输出目录（构建后显示） */}
+          {(project as { outputDirectory?: string | null }).outputDirectory && (
+            <div className="mt-2 flex items-center gap-2 text-xs text-gray-500">
+              <span>📁</span>
+              <code className="font-mono bg-gray-100 px-1.5 py-0.5 rounded text-gray-600">{(project as { outputDirectory?: string | null }).outputDirectory}</code>
+            </div>
+          )}
+
+          {/* 显示 Planner 自动检测的工程师角色 */}
+          {(() => {
+            let roles: string[] = []
+            try { roles = JSON.parse((project as { engineerRoles?: string }).engineerRoles ?? '[]') as string[] } catch {}
+            if (roles.length === 0) return null
+            return (
+              <div className="mt-3 flex items-center gap-1.5 flex-wrap">
+                <span className="text-xs text-gray-400">角色：</span>
+                {roles.map((r) => {
+                  const info = getRoleByKey(r)
+                  return (
+                    <span key={r} className="text-xs px-2 py-0.5 rounded-full bg-purple-100 text-purple-700 font-medium">
+                      {info?.label ?? r}
+                    </span>
+                  )
+                })}
+              </div>
+            )
+          })()}
+
+          {/* 显示检测到的工具技能 */}
+          {(() => {
+            let skills: string[] = []
+            try { skills = JSON.parse((project as { skills?: string }).skills ?? '[]') as string[] } catch {}
+            if (skills.length === 0) return null
+            return (
+              <div className="mt-2 flex items-center gap-1.5 flex-wrap">
+                <span className="text-xs text-gray-400">技能：</span>
+                {skills.map((s) => {
+                  const info = getSkill(s)
+                  return (
+                    <span key={s} className="text-xs px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 font-medium">
+                      {info?.icon} {info?.label ?? s}
+                    </span>
+                  )
+                })}
+              </div>
+            )
+          })()}
+
           <p className="mt-3 text-xs text-gray-400">
             创建于 {new Date(project.createdAt).toLocaleDateString('zh-CN')}
           </p>
@@ -74,6 +125,26 @@ export default async function ProjectPage({ params }: ProjectPageProps) {
           features={project.features}
           description={project.description ?? ''}
         />
+
+        {/* 构建完成/失败时显示快捷入口 */}
+        {(project.status === 'completed' || project.status === 'failed') && (
+          <div className="mt-6 flex items-center gap-3 justify-center">
+            <a
+              href={`/projects/${project.id}/build`}
+              className="px-4 py-2 bg-white border border-gray-300 text-gray-700 text-sm font-medium rounded-lg hover:bg-gray-50 transition-colors"
+            >
+              📋 查看构建详情
+            </a>
+            {project.status === 'completed' && (
+              <a
+                href={`/tools/${project.id}`}
+                className="inline-flex items-center gap-2 px-5 py-2 bg-green-600 text-white text-sm font-medium rounded-lg hover:bg-green-700 transition-colors"
+              >
+                访问工具 →
+              </a>
+            )}
+          </div>
+        )}
 
         {project.status === 'completed' && (
           <BuildReport projectId={project.id} features={project.features} />

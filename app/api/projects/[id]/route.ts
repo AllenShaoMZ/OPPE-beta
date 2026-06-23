@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { auth } from '@/lib/auth'
+import { parseUserId } from '@/lib/utils'
 import { prisma } from '@/lib/prisma'
 
 // 更新项目的请求体 schema（描述或名称，至少一个字段）
@@ -45,7 +46,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
   }
 
   const { description, name } = parsed.data
-  const userId = parseInt(session.user.id as string, 10)
+  const userId = parseUserId(session)
 
   // 验证项目归属
   const project = await prisma.project.findFirst({
@@ -92,7 +93,7 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
     return NextResponse.json({ error: '无效的项目 ID' }, { status: 400 })
   }
 
-  const userId = parseInt(session.user.id as string, 10)
+  const userId = parseUserId(session)
 
   // 验证项目归属
   const project = await prisma.project.findFirst({

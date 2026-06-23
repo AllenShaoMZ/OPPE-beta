@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { auth } from '@/lib/auth'
+import { parseUserId } from '@/lib/utils'
 import { prisma } from '@/lib/prisma'
 
 interface RouteParams {
@@ -19,7 +20,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     return NextResponse.json({ error: 'Invalid project id' }, { status: 400 })
   }
 
-  const userId = parseInt(session.user.id as string, 10)
+  const userId = parseUserId(session)
   const project = await prisma.project.findFirst({
     where: { id: projectId, userId },
   })
@@ -28,29 +29,35 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     return NextResponse.json({ error: 'Project not found' }, { status: 404 })
   }
 
-  // 只允许从 completed/failed 状态重建（不允许打断进行中的构建）
-  if (project.status === 'building') {
-    return NextResponse.json({ error: '项目正在构建中，请等待完成后再重建' }, { status: 400 })
-  }
+  // 允许从 completed/failed 状态重建，也允许 building 状态恢复（服务器重启后 SSE 流已死）
 
   if (project.status === 'pending' || project.status === 'planning') {
     return NextResponse.json({ error: '项目尚未完成规划，无法重新构建' }, { status: 400 })
   }
 
   const featuresCount = await prisma.feature.count({ where: { projectId } })
+  const completedCount = await prisma.feature.count({ where: { projectId, passes: true } })
 
-  // 事务：重置 features.passes + 创建新 BuildLog + 更新 project.status
+  // 事务：重置未通过的功能 + 创建新 BuildLog + 更新 project.status
+  // 注意：已通过（passes=true）的功能不会重置 — 支持从断点恢复
+  // 未通过的功能：清空上次构建的 buildReport/qaReport，保持 passes=false
   await prisma.$transaction([
     prisma.feature.updateMany({
-      where: { projectId },
-      data: { passes: false },
+      where: { projectId, passes: false },
+      data: {
+        buildReport: null,
+        qaReport: null,
+        // passes 保持 false，不修改
+      },
     }),
     prisma.buildLog.create({
       data: {
         projectId,
         featuresCount,
         status: 'building',
-        notes: `重新构建，共 ${featuresCount} 个功能`,
+        notes: completedCount > 0
+          ? `恢复构建，已完成 ${completedCount}/${featuresCount} 个功能，继续剩余部分`
+          : `重新构建，共 ${featuresCount} 个功能`,
       },
     }),
     prisma.project.update({

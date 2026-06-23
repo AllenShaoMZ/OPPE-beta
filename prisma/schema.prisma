@@ -19,7 +19,7 @@ model LLMConfig {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  user User @relation(fields: [userId], references: [id])
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 model User {
@@ -48,14 +48,19 @@ model Project {
   progressPercent  Int      @default(0)
   outputDirectory  String?
   techStack        String   @default("vanilla")
+  engineerRoles    String   @default("[\"fullstack\"]")
+  skills           String   @default("[]")
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 
-  user       User        @relation(fields: [userId], references: [id])
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
   features   Feature[]
   buildLogs  BuildLog[]
   toolSchema ToolSchema?
   toolRecords ToolRecord[]
+
+  @@index([userId])
+  @@index([status])
 }
 
 model Feature {
@@ -66,6 +71,7 @@ model Feature {
   priority    Int
   description String
   steps       String   @default("[]")
+  dependencies String  @default("[]")
   passes      Boolean  @default(false)
   acceptanceCriteria String?
   buildReport        String?
@@ -73,9 +79,11 @@ model Feature {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  project Project @relation(fields: [projectId], references: [id])
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
 
   @@unique([projectId, featureId])
+  @@index([projectId])
+  @@index([projectId, passes])
 }
 
 model BuildLog {
@@ -86,7 +94,7 @@ model BuildLog {
   notes         String   @default("")
   createdAt     DateTime @default(now())
 
-  project Project @relation(fields: [projectId], references: [id])
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
 }
 
 model ToolSchema {
@@ -96,7 +104,7 @@ model ToolSchema {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  project     Project      @relation(fields: [projectId], references: [id])
+  project     Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
   toolRecords ToolRecord[]
 }
 
@@ -107,6 +115,6 @@ model ToolRecord {
   data         String
   createdAt    DateTime @default(now())
 
-  toolSchema ToolSchema @relation(fields: [toolSchemaId], references: [id])
-  project    Project    @relation(fields: [projectId], references: [id])
+  toolSchema ToolSchema @relation(fields: [toolSchemaId], references: [id], onDelete: Cascade)
+  project    Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
 }

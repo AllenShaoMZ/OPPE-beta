@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { auth } from '@/lib/auth'
+import { parseUserId } from '@/lib/utils'
 import { prisma } from '@/lib/prisma'
 
 interface RouteParams {
@@ -15,7 +16,7 @@ export async function POST(_req: NextRequest, { params }: RouteParams) {
   const id = parseInt(configId, 10)
   if (isNaN(id)) return NextResponse.json({ error: 'Invalid id' }, { status: 400 })
 
-  const userId = parseInt(session.user.id as string, 10)
+  const userId = parseUserId(session)
   const target = await prisma.lLMConfig.findFirst({ where: { id, userId } })
   if (!target) return NextResponse.json({ error: '配置不存在' }, { status: 404 })
 

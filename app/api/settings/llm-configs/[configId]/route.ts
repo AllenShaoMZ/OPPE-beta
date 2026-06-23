@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { auth } from '@/lib/auth'
+import { parseUserId } from '@/lib/utils'
 import { prisma } from '@/lib/prisma'
 import { z } from 'zod'
 import { encryptApiKey } from '@/lib/crypto'
@@ -25,7 +26,7 @@ export async function PATCH(req: NextRequest, { params }: RouteParams) {
   const id = parseInt(configId, 10)
   if (isNaN(id)) return NextResponse.json({ error: 'Invalid id' }, { status: 400 })
 
-  const userId = parseInt(session.user.id as string, 10)
+  const userId = parseUserId(session)
   const existing = await prisma.lLMConfig.findFirst({ where: { id, userId } })
   if (!existing) return NextResponse.json({ error: '配置不存在' }, { status: 404 })
 
@@ -59,7 +60,7 @@ export async function DELETE(_req: NextRequest, { params }: RouteParams) {
   const id = parseInt(configId, 10)
   if (isNaN(id)) return NextResponse.json({ error: 'Invalid id' }, { status: 400 })
 
-  const userId = parseInt(session.user.id as string, 10)
+  const userId = parseUserId(session)
   const existing = await prisma.lLMConfig.findFirst({ where: { id, userId } })
   if (!existing) return NextResponse.json({ error: '配置不存在' }, { status: 404 })
 

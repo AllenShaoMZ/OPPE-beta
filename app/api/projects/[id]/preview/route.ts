@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { auth } from '@/lib/auth'
+import { parseUserId } from '@/lib/utils'
 import { prisma } from '@/lib/prisma'
 import { startSandbox, stopSandbox, getSandbox } from '@/lib/sandbox'
 import path from 'path'
@@ -21,7 +22,7 @@ export async function POST(_request: NextRequest, { params }: RouteParams) {
     return NextResponse.json({ error: 'Invalid project id' }, { status: 400 })
   }
 
-  const userId = parseInt(session.user.id as string, 10)
+  const userId = parseUserId(session)
   const project = await prisma.project.findFirst({ where: { id: projectId, userId } })
   if (!project) {
     return NextResponse.json({ error: 'Project not found' }, { status: 404 })
