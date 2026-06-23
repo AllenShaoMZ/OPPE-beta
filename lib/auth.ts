@@ -3,6 +3,7 @@ import Credentials from 'next-auth/providers/credentials'
 import { compare } from 'bcryptjs'
 import { z } from 'zod'
 import { prisma } from './prisma'
+import { checkRateLimit, LOGIN_RATE_LIMIT } from './rate-limit'
 
 // 登录表单校验 schema
 const credentialsSchema = z.object({
@@ -24,6 +25,12 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         if (!parsed.success) return null
 
         const { email, password } = parsed.data
+
+        // 登录频率限制（基于邮箱，防止暴力破解）
+        const rateLimit = checkRateLimit(`login:${email.toLowerCase()}`, LOGIN_RATE_LIMIT.maxAttempts, LOGIN_RATE_LIMIT.windowMs)
+        if (!rateLimit.allowed) {
+          throw new Error(`登录尝试过于频繁，请在 ${Math.ceil((rateLimit.resetAt - Date.now()) / 60000)} 分钟后重试`)
+        }
 
         // 查找用户
         const user = await prisma.user.findUnique({

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { hash } from 'bcryptjs'
 import { z } from 'zod'
 import { prisma } from '@/lib/prisma'
+import { checkRateLimit, getClientIP, REGISTER_RATE_LIMIT } from '@/lib/rate-limit'
 
 // 注册表单校验 schema
 const registerSchema = z.object({
@@ -15,6 +16,16 @@ const registerSchema = z.object({
 
 export async function POST(request: NextRequest) {
   try {
+    // 频率限制检查
+    const ip = getClientIP(request)
+    const rateLimit = checkRateLimit(`register:${ip}`, REGISTER_RATE_LIMIT.maxAttempts, REGISTER_RATE_LIMIT.windowMs)
+    if (!rateLimit.allowed) {
+      return NextResponse.json(
+        { error: `注册频率超限，请在 ${Math.ceil((rateLimit.resetAt - Date.now()) / 60000)} 分钟后重试` },
+        { status: 429 }
+      )
+    }
+
     const body = await request.json()
     const parsed = registerSchema.safeParse(body)
 
