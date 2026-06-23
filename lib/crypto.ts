@@ -3,9 +3,16 @@ import crypto from 'crypto'
 const PREFIX = 'enc:v1:'
 
 function deriveKey(): Buffer {
+  // 优先使用独立的加密密钥（推荐），避免与 NEXTAUTH_SECRET 耦合
+  const encryptionKey = process.env.OPPE_ENCRYPTION_KEY
+  if (encryptionKey && encryptionKey.length >= 32) {
+    return crypto.createHash('sha256').update(encryptionKey).digest()
+  }
+
+  // 向后兼容：使用 NEXTAUTH_SECRET 派生密钥
+  // 警告：如果 NEXTAUTH_SECRET 被轮换，所有已加密的 API Key 将永久不可解密
   const secret = process.env.NEXTAUTH_SECRET ?? ''
-  if (!secret) throw new Error('NEXTAUTH_SECRET must be set for API key encryption')
-  // SHA-256 gives 32 bytes → AES-256 key
+  if (!secret) throw new Error('OPPE_ENCRYPTION_KEY 或 NEXTAUTH_SECRET 必须设置以加密 API Key')
   return crypto.createHash('sha256').update(secret).digest()
 }
 
@@ -41,6 +48,10 @@ export function decryptApiKey(stored: string): string {
     decipher.setAuthTag(Buffer.from(tagHex, 'hex'))
     return decipher.update(Buffer.from(ctHex, 'hex')) + decipher.final('utf8')
   } catch {
-    throw new Error('Failed to decrypt API key — NEXTAUTH_SECRET may have changed')
+    throw new Error(
+      '解密 API Key 失败 — 加密密钥可能已变更。' +
+      '如果使用了 NEXTAUTH_SECRET 派生密钥，更换 NEXTAUTH_SECRET 会导致所有 API Key 永久丢失。' +
+      '建议设置 OPPE_ENCRYPTION_KEY 环境变量并保持其长期稳定。'
+    )
   }
 }
