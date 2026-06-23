@@ -57,9 +57,9 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     // body 解析失败或目录创建失败 — 不阻断构建，outputDirectory 留空
   }
 
-  // 获取功能数量，用于 BuildLog 记录
+  // 获取未通过的功能数量（只构建 passes=false 的功能），用于 BuildLog 记录
   const featuresCount = await prisma.feature.count({
-    where: { projectId },
+    where: { projectId, passes: false },
   })
 
   // 将项目状态更新为构建中，同时创建构建历史记录

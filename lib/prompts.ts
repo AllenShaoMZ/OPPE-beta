@@ -180,7 +180,14 @@ export const BUILDER_VITE_PROMPT = `你是 OPPE 产品的 Builder Agent，也是
   }
 }`
 
-export function getBuilderPrompt(techStack: string, engineerRoles?: string[] | null, skills?: string[] | null): string {
+export function getBuilderPrompt(
+  techStack: string,
+  engineerRoles?: string[] | null,
+  skills?: string[] | null,
+  projectName?: string,
+  description?: string,
+  passedFeaturesSummary?: string,
+): string {
   const rolePrompt = getCombinedRolePrompt(engineerRoles ?? [])
   const skillHint = getSkillBuilderHint(skills ?? [])
 
@@ -198,8 +205,17 @@ export function getBuilderPrompt(techStack: string, engineerRoles?: string[] | n
       break
   }
 
-  // 拼接顺序：角色 → 技能 → 技术提示词
+  // 拼接顺序：全局上下文 → 角色 → 技能 → 技术提示词
   const parts: string[] = []
+  if (projectName || description || passedFeaturesSummary) {
+    parts.push(
+      `## 项目上下文\n` +
+      `工具名称：${projectName ?? '未命名'}\n` +
+      `项目概述：${description ?? '无'}\n` +
+      `当前已实现的功能：${passedFeaturesSummary ?? '无（这是第一个功能）'}\n` +
+      `本次实现的功能是整个项目的一部分，请确保代码与整体设计一致。`
+    )
+  }
   if (rolePrompt) parts.push(rolePrompt)
   if (skillHint) parts.push(skillHint)
   parts.push(basePrompt)
@@ -229,7 +245,7 @@ export const QA_SYSTEM_PROMPT = `你是 OPPE 产品的 QA Agent。你的任务�
 - **visual**（视觉设计）：布局是否基本可用（不要求精美）
 
 ## 通过标准
-functional ≥ 5 且 data_correctness ≥ 5 → passes: true，否则 passes: false
+functional ≥ 7 且 data_correctness ≥ 7 → passes: true，否则 passes: false
 
 ## 输出格式
 只输出 JSON，不加 markdown 围栏，不加任何说明文字。
@@ -269,7 +285,7 @@ const QA_EVIDENCE_SYSTEM_PROMPT = `你是 OPPE 产品的 QA Agent。你现在看
 - **visual**（视觉设计）：页面文本结构是否合理（你只能看到文本，按文本结构判断）
 
 ## 通过标准
-functional ≥ 5 且 data_correctness ≥ 5 → passes: true，否则 passes: false
+functional ≥ 7 且 data_correctness ≥ 7 → passes: true，否则 passes: false
 
 ## 输出格式
 只输出 JSON，不加 markdown 围栏。
@@ -308,7 +324,7 @@ export function getQAPrompt(techStack: string, evidenceMode = false): string {
 - **visual**（视觉设计）：布局是否基本可用，Tailwind 使用是否合理
 
 ## 通过标准
-functional ≥ 5 且 data_correctness ≥ 5 → passes: true，否则 passes: false
+functional ≥ 7 且 data_correctness ≥ 7 → passes: true，否则 passes: false
 
 ## 输出格式
 只输出 JSON，不加 markdown 围栏，不加任何说明文字。

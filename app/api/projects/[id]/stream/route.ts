@@ -346,11 +346,17 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
           system: getBuilderPrompt(
             _project.techStack ?? 'vanilla',
             JSON.parse((_project as { engineerRoles?: string }).engineerRoles ?? '["fullstack"]') as string[],
-            JSON.parse((_project as { skills?: string }).skills ?? '["storage"]') as string[]
+            JSON.parse((_project as { skills?: string }).skills ?? '["storage"]') as string[],
+            _project.name,
+            _project.description ?? undefined,
+            (() => {
+              const passed = allFeatures.filter(f => passedFeatureIds.has(f.id))
+              return passed.length > 0 ? passed.map(f => `- ${f.description}`).join('\n') : undefined
+            })(),
           ),
           prompt: buildCodeBuilderPrompt(feature, criteria, _project.name, existingFiles, prevQA ?? undefined),
-          maxTokens: 8192,
-          signal: composeSignal(120_000, cancelSignal),
+          maxTokens: 16384,
+          signal: composeSignal(180_000, cancelSignal),
         })
         builderOutput = JSON.parse(stripFences(raw)) as BuilderOutput
         if (!Array.isArray(builderOutput.files)) builderOutput.files = []

@@ -1,9 +1,8 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
 import { Dialog } from '@base-ui/react/dialog'
-import CriteriaEditor from './CriteriaEditor'
 
 interface Feature {
   id: number
@@ -31,9 +30,31 @@ function AcceptanceCriteriaList({ raw }: { raw: string | null }) {
   return (
     <ul className="mt-2 space-y-1">
       {criteria.map((c, i) => (
-        <li key={i} className="flex items-start gap-1.5 text-xs text-gray-400">
+        <li key={i} className="flex items-start gap-1.5 text-xs text-gray-500">
           <span className="shrink-0 mt-0.5">○</span>
           <span>{c}</span>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function StepsList({ raw }: { raw: string }) {
+  let steps: string[]
+  try {
+    steps = JSON.parse(raw) as string[]
+  } catch {
+    return null
+  }
+  if (!steps.length) return null
+  return (
+    <ul className="mt-2 space-y-1">
+      {steps.map((s, i) => (
+        <li key={i} className="flex items-start gap-1.5 text-xs text-gray-400">
+          <span className="shrink-0 w-4 h-4 rounded-full bg-gray-100 flex items-center justify-center text-[10px] font-semibold text-gray-500 mt-0.5">
+            {i + 1}
+          </span>
+          <span className="font-mono">{s}</span>
         </li>
       ))}
     </ul>
@@ -57,6 +78,26 @@ const categoryColor: Record<string, string> = {
   core: 'bg-blue-100 text-blue-700',
   enhancement: 'bg-purple-100 text-purple-700',
   ux: 'bg-green-100 text-green-700',
+}
+
+/** 从 description 中提取原始描述和 assumptions */
+function parseDescription(fullDescription: string): {
+  baseDescription: string
+  assumptions: string[]
+} {
+  const sepIdx = fullDescription.indexOf('\n\n<!-- OPPE_ASSUMPTIONS -->')
+  if (sepIdx < 0) {
+    return { baseDescription: fullDescription, assumptions: [] }
+  }
+  const baseDescription = fullDescription.slice(0, sepIdx)
+  const jsonPart = fullDescription.slice(sepIdx + '\n\n<!-- OPPE_ASSUMPTIONS -->\n'.length).trim()
+  let assumptions: string[] = []
+  try {
+    assumptions = JSON.parse(jsonPart) as string[]
+  } catch {
+    // ignore parse errors
+  }
+  return { baseDescription, assumptions }
 }
 
 export default function PlannerSection({ projectId, status, features, description = '' }: PlannerSectionProps) {
@@ -83,6 +124,60 @@ export default function PlannerSection({ projectId, status, features, descriptio
   const [appendLoading, setAppendLoading] = useState(false)
   const [appendError, setAppendError] = useState<string | null>(null)
 
+  // === 新增：用户确认环节状态 ===
+  // 解析 assumptions
+  const { baseDescription, assumptions: parsedAssumptions } = useMemo(
+    () => parseDescription(description),
+    [description]
+  )
+  // 选中的功能 featureId 列表（默认全选）
+  const [selectedFeatureIds, setSelectedFeatureIds] = useState<Set<string>>(
+    () => new Set(features.map((f) => f.featureId))
+  )
+  // 用户编辑的 assumptions 文本（多行，每行一条）
+  const [assumptionsText, setAssumptionsText] = useState<string>(
+    () => parsedAssumptions.join('\n')
+  )
+  // 展开的功能 featureId 集合
+  const [expandedFeatureIds, setExpandedFeatureIds] = useState<Set<string>>(new Set())
+  // 确认中状态
+  const [confirmLoading, setConfirmLoading] = useState(false)
+  const [confirmError, setConfirmError] = useState<string | null>(null)
+
+  function toggleFeature(featureId: string) {
+    setSelectedFeatureIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(featureId)) {
+        next.delete(featureId)
+      } else {
+        next.add(featureId)
+      }
+      return next
+    })
+  }
+
+  function toggleSelectAll() {
+    if (selectedFeatureIds.size === features.length) {
+      // 全部取消
+      setSelectedFeatureIds(new Set())
+    } else {
+      // 全选
+      setSelectedFeatureIds(new Set(features.map((f) => f.featureId)))
+    }
+  }
+
+  function toggleExpand(featureId: string) {
+    setExpandedFeatureIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(featureId)) {
+        next.delete(featureId)
+      } else {
+        next.add(featureId)
+      }
+      return next
+    })
+  }
+
   async function handleStartPlanning() {
     setLoading(true)
     setError(null)
@@ -104,11 +199,40 @@ export default function PlannerSection({ projectId, status, features, descriptio
     }
   }
 
-  // 点击「开始构建」— 先打开目录选择 Dialog
-  function handleOpenDirDialog() {
-    setOutputDirectory('')
-    setDirError(null)
-    setDirDialogOpen(true)
+  // === 新增：确认功能选择 ===
+  async function handleConfirm() {
+    if (selectedFeatureIds.size === 0) {
+      setConfirmError('请至少选择一个功能')
+      return
+    }
+
+    setConfirmLoading(true)
+    setConfirmError(null)
+
+    try {
+      const res = await fetch(`/api/projects/${projectId}/confirm`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          selectedFeatureIds: Array.from(selectedFeatureIds),
+          assumptions: assumptionsText,
+        }),
+      })
+
+      if (!res.ok) {
+        const data = (await res.json()) as { error?: string }
+        throw new Error(data.error ?? '确认失败，请稍后重试')
+      }
+
+      // 确认成功 → 打开目录选择 Dialog
+      setDirDialogOpen(true)
+      setOutputDirectory('')
+      setDirError(null)
+    } catch (err) {
+      setConfirmError(err instanceof Error ? err.message : '确认失败，请稍后重试')
+    } finally {
+      setConfirmLoading(false)
+    }
   }
 
   // 确认目录后启动构建
@@ -402,52 +526,157 @@ export default function PlannerSection({ projectId, status, features, descriptio
     )
   }
 
-  // 状态：planned — 显示功能列表及「开始构建」按钮
+  // ============================================================
+  // 状态：planned — 用户确认环节（新）
+  // ============================================================
   if (status === 'planned' && features.length > 0) {
     return (
       <div>
+        {/* Planner 假设区域 */}
+        <div className="bg-amber-50 rounded-xl border border-amber-200 shadow-sm p-6 mb-6">
+          <div className="flex items-start gap-2 mb-3">
+            <span className="text-lg shrink-0">💡</span>
+            <div>
+              <h3 className="text-sm font-semibold text-amber-800">Planner 做了哪些假设？</h3>
+              <p className="text-xs text-amber-600 mt-0.5">
+                Planner 在分析你的需求时做了以下假设，你可以修改或补充。修正后点击下方「确认并开始构建」。
+              </p>
+            </div>
+          </div>
+          <textarea
+            value={assumptionsText}
+            onChange={(e) => setAssumptionsText(e.target.value)}
+            rows={5}
+            placeholder="每行一条假设，例如：&#10;假设用户使用桌面端浏览器&#10;假设数据存储在本地 localStorage&#10;假设不需要用户登录"
+            className="w-full border border-amber-300 rounded-lg px-3 py-2 text-sm text-gray-800 resize-none focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-transparent bg-white"
+          />
+        </div>
+
+        {/* 功能列表 */}
         <div className="bg-white rounded-xl border border-gray-200 shadow-sm">
           <div className="px-6 py-4 border-b border-gray-100">
             <div className="flex items-center justify-between">
               <h2 className="text-base font-semibold text-gray-900">
-                功能列表
+                功能选择
                 <span className="ml-2 text-sm font-normal text-gray-400">
-                  共 {features.length} 条
+                  {selectedFeatureIds.size}/{features.length} 条已选
                 </span>
               </h2>
-              <span className="text-xs text-gray-400">点击「编辑验收标准」可调整构建合同</span>
+              <button
+                onClick={toggleSelectAll}
+                className="text-xs text-blue-600 hover:text-blue-700 font-medium transition-colors"
+              >
+                {selectedFeatureIds.size === features.length ? '全部取消' : '全选'}
+              </button>
             </div>
           </div>
           <ul className="divide-y divide-gray-100">
             {features.map((feature) => {
-              const initialCriteria = (() => {
-                try { return JSON.parse(feature.acceptanceCriteria ?? '[]') as string[] } catch { return [] }
-              })()
+              const isExpanded = expandedFeatureIds.has(feature.featureId)
+              const isSelected = selectedFeatureIds.has(feature.featureId)
+
               return (
                 <li key={feature.id} className="px-6 py-4">
                   <div className="flex items-start gap-3">
+                    {/* 复选框 */}
+                    <label className="shrink-0 pt-0.5 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={isSelected}
+                        onChange={() => toggleFeature(feature.featureId)}
+                        className="w-4 h-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                      />
+                    </label>
+
+                    {/* 序号 */}
                     <span className="shrink-0 w-8 h-8 rounded-full bg-gray-100 flex items-center justify-center text-xs font-semibold text-gray-500">
                       {feature.priority}
                     </span>
+
+                    {/* 内容区 */}
                     <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap mb-1">
-                        <span className="text-xs font-mono text-gray-400">{feature.featureId}</span>
-                        <span
-                          className={`text-xs px-2 py-0.5 rounded-full font-medium ${
-                            categoryColor[feature.category] ?? 'bg-gray-100 text-gray-600'
-                          }`}
-                        >
-                          {categoryLabel[feature.category] ?? feature.category}
-                        </span>
-                      </div>
-                      <p className="text-sm text-gray-800 leading-relaxed">{feature.description}</p>
-                      <CriteriaEditor
-                        projectId={feature.projectId}
-                        featureId={feature.featureId}
-                        featureDescription={feature.description}
-                        initialCriteria={initialCriteria}
-                        onSaved={() => {}}
-                      />
+                      {/* 头部：可点击展开 */}
+                      <button
+                        onClick={() => toggleExpand(feature.featureId)}
+                        className="w-full text-left group"
+                      >
+                        <div className="flex items-center gap-2 flex-wrap mb-1">
+                          <span className="text-xs font-mono text-gray-400">{feature.featureId}</span>
+                          <span
+                            className={`text-xs px-2 py-0.5 rounded-full font-medium ${
+                              categoryColor[feature.category] ?? 'bg-gray-100 text-gray-600'
+                            }`}
+                          >
+                            {categoryLabel[feature.category] ?? feature.category}
+                          </span>
+                          {feature.passes && (
+                            <span className="text-xs px-2 py-0.5 rounded-full font-medium bg-green-100 text-green-700">
+                              已验证 ✓
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <p className={`text-sm leading-relaxed ${isSelected ? 'text-gray-800' : 'text-gray-400 line-through'}`}>
+                            {feature.description}
+                          </p>
+                          <svg
+                            className={`w-4 h-4 shrink-0 text-gray-400 transition-transform ${isExpanded ? 'rotate-180' : ''}`}
+                            fill="none"
+                            viewBox="0 0 24 24"
+                            stroke="currentColor"
+                            strokeWidth={2}
+                          >
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+                          </svg>
+                        </div>
+                      </button>
+
+                      {/* 展开详情：验收标准 + 执行步骤 */}
+                      {isExpanded && (
+                        <div className="mt-3 pl-0 space-y-3">
+                          {/* 验收标准 */}
+                          {feature.acceptanceCriteria && (() => {
+                            let criteria: string[] = []
+                            try { criteria = JSON.parse(feature.acceptanceCriteria) as string[] } catch {}
+                            if (!criteria.length) return null
+                            return (
+                              <div className="bg-green-50 rounded-lg px-3 py-2 border border-green-100">
+                                <h4 className="text-xs font-semibold text-green-700 mb-1.5">✅ 验收标准</h4>
+                                <ul className="space-y-1">
+                                  {criteria.map((c, i) => (
+                                    <li key={i} className="flex items-start gap-1.5 text-xs text-green-800">
+                                      <span className="shrink-0 mt-0.5">✓</span>
+                                      <span>{c}</span>
+                                    </li>
+                                  ))}
+                                </ul>
+                              </div>
+                            )
+                          })()}
+
+                          {/* 执行步骤 */}
+                          {(() => {
+                            let steps: string[] = []
+                            try { steps = JSON.parse(feature.steps) as string[] } catch {}
+                            if (!steps.length) return null
+                            return (
+                              <div className="bg-blue-50 rounded-lg px-3 py-2 border border-blue-100">
+                                <h4 className="text-xs font-semibold text-blue-700 mb-1.5">📋 执行步骤</h4>
+                                <ul className="space-y-1">
+                                  {steps.map((s, i) => (
+                                    <li key={i} className="flex items-start gap-1.5 text-xs text-blue-800">
+                                      <span className="shrink-0 w-4 h-4 rounded-full bg-blue-200 flex items-center justify-center text-[10px] font-semibold text-blue-700 mt-0.5">
+                                        {i + 1}
+                                      </span>
+                                      <span className="font-mono">{s}</span>
+                                    </li>
+                                  ))}
+                                </ul>
+                              </div>
+                            )
+                          })()}
+                        </div>
+                      )}
                     </div>
                   </div>
                 </li>
@@ -456,32 +685,45 @@ export default function PlannerSection({ projectId, status, features, descriptio
           </ul>
         </div>
 
-        {/* 按钮区域：「重新规划」和「开始构建」 */}
+        {/* 按钮区域 */}
         <div className="mt-6 flex flex-col items-center gap-3">
+          {confirmError && (
+            <p className="text-sm text-red-600 bg-red-50 rounded-lg px-4 py-2 w-full text-center">
+              {confirmError}
+            </p>
+          )}
           {buildError && (
             <p className="text-sm text-red-600 bg-red-50 rounded-lg px-4 py-2 w-full text-center">
               {buildError}
             </p>
           )}
           <div className="flex items-center gap-3">
-            {/* 「重新规划」按钮，触发 Dialog */}
+            {/* 「重新规划」按钮 */}
             <button
               onClick={() => {
-                setReplanDesc(description)
+                setReplanDesc(baseDescription)
                 setReplanError(null)
                 setReplanOpen(true)
               }}
-              className="px-5 py-2.5 bg-white border border-gray-300 text-gray-700 text-sm font-medium rounded-lg hover:bg-gray-50 transition-colors"
+              disabled={confirmLoading || buildLoading}
+              className="px-5 py-2.5 bg-white border border-gray-300 text-gray-700 text-sm font-medium rounded-lg hover:bg-gray-50 disabled:opacity-60 transition-colors"
             >
               重新规划
             </button>
 
+            {/* 「确认并开始构建」按钮 */}
             <button
-              onClick={handleOpenDirDialog}
-              disabled={buildLoading}
-              className="px-6 py-3 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-700 disabled:opacity-60 transition-colors"
+              onClick={handleConfirm}
+              disabled={confirmLoading || buildLoading || selectedFeatureIds.size === 0}
+              className="inline-flex items-center gap-2 px-6 py-3 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-700 disabled:opacity-60 transition-colors"
             >
-              {buildLoading ? '启动中...' : '开始构建'}
+              {confirmLoading && (
+                <svg className="animate-spin w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24">
+                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+                </svg>
+              )}
+              {confirmLoading ? '确认中...' : '确认并开始构建'}
             </button>
           </div>
         </div>

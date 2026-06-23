@@ -235,12 +235,26 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     // 将项目状态更新为已规划，同时存储 Planner 检测到的角色和技能
     const detectedRoles = plannerOutput.roles?.length ? plannerOutput.roles : ['fullstack']
     const detectedSkills = plannerOutput.skills?.length ? plannerOutput.skills : ['storage']
+
+    // 存储 assumptions：用分隔符追加到 description 末尾
+    const assumptions = plannerOutput.assumptions?.length ? plannerOutput.assumptions : []
+    let updatedDescription = project.description ?? ''
+    // 先移除旧的 assumptions 部分（如果存在）
+    const sepIdx = updatedDescription.indexOf('\n\n<!-- OPPE_ASSUMPTIONS -->')
+    const baseDescription = sepIdx >= 0 ? updatedDescription.slice(0, sepIdx) : updatedDescription
+    if (assumptions.length > 0) {
+      updatedDescription = baseDescription + '\n\n<!-- OPPE_ASSUMPTIONS -->\n' + JSON.stringify(assumptions)
+    } else {
+      updatedDescription = baseDescription
+    }
+
     await prisma.project.update({
       where: { id: projectId },
       data: {
         status: 'planned',
         engineerRoles: JSON.stringify(detectedRoles),
         skills: JSON.stringify(detectedSkills),
+        description: updatedDescription,
       },
     })
 
