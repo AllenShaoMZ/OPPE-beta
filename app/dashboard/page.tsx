@@ -5,6 +5,7 @@ import Link from 'next/link'
 import LogoutButton from './LogoutButton'
 import NewProjectButton from './NewProjectButton'
 import ProjectActionMenu from './ProjectActionMenu'
+import WelcomeGuide from './WelcomeGuide'
 
 const statusLabel: Record<string, string> = {
   pending: '待规划',
@@ -115,9 +116,7 @@ export default async function DashboardPage() {
         </div>
 
         {projects.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-gray-300 bg-white p-12 text-center">
-            <p className="text-gray-500 text-sm">暂无项目，点击「新建项目」开始</p>
-          </div>
+          <WelcomeGuide />
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {projects.map((project) => (

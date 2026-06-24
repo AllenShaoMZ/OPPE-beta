@@ -668,6 +668,125 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
         }))
         } // end for (const wave of waves)
 
+        // ── 自动重试失败功能 ──────────────────────────────────────────
+        const MAX_AUTO_RETRY_WAVES = 2
+
+        // 收集所有失败的功能（包括被 blocked 的）
+        if (allFeatures.filter(f => !passedFeatureIds.has(f.id)).length > 0) {
+          push(sseEvent({
+            type: 'auto_retry_start',
+            message: `检测到 ${allFeatures.filter(f => !passedFeatureIds.has(f.id)).length} 个失败功能，开始自动重试（最多 ${MAX_AUTO_RETRY_WAVES} 轮）`,
+            total: allFeatures.filter(f => !passedFeatureIds.has(f.id)).length,
+          }))
+
+          for (let retryRound = 1; retryRound <= MAX_AUTO_RETRY_WAVES; retryRound++) {
+            // 重新获取当前仍失败的功能
+            const currentFailed = allFeatures.filter(f => !passedFeatureIds.has(f.id))
+            if (currentFailed.length === 0) break
+
+            push(sseEvent({
+              type: 'auto_retry_wave',
+              wave: retryRound,
+              total: currentFailed.length,
+              maxWaves: MAX_AUTO_RETRY_WAVES,
+            }))
+
+            // 检查是否已被取消
+            if (cancelController.signal.aborted) {
+              push(sseEvent({ type: 'cancelled', message: '构建已被用户取消' }))
+              break
+            }
+
+            // 并行重试所有失败功能
+            const retrySettled = await Promise.allSettled(
+              currentFailed.map(async (f) => {
+                const criteria = JSON.parse(f.acceptanceCriteria ?? '[]') as string[]
+                try {
+                  return await buildSingleFeature(f, criteria, push, outputDir, buildArtifactDir, cancelController.signal)
+                } catch (err) {
+                  push(sseEvent({
+                    type: 'error',
+                    message: `重试功能 ${f.featureId} 异常：${err instanceof Error ? err.message : '未知错误'}`,
+                  }))
+                  return {
+                    feature: f,
+                    finalBuilderOutput: { files: [], plan: '重试异常', selfAssessment: { criteria_results: [], notes: '' } } as BuilderOutput,
+                    finalQAOutput: { criteria_results: [], scores: { functional: 0, data_correctness: 0, ux: 0, visual: 0 }, passes: false, reason: `重试异常：${err instanceof Error ? err.message : '未知错误'}` } as QAOutput,
+                    collectedFiles: [] as GeneratedFile[],
+                  }
+                }
+              })
+            )
+
+            // 处理结果：写盘 + 入库
+            for (const settled of retrySettled) {
+              if (settled.status !== 'fulfilled') continue
+              const { feature, finalBuilderOutput, finalQAOutput, collectedFiles } = settled.value
+              const deferredFiles = collectedFiles.length > 0 ? collectedFiles : (finalBuilderOutput?.files ?? [])
+
+              // 写文件到磁盘
+              if (outputDir && deferredFiles.length > 0) {
+                for (const file of deferredFiles) {
+                  const dest = safePath(outputDir, file.path)
+                  if (!dest) continue
+                  try {
+                    fs.mkdirSync(path.dirname(dest), { recursive: true })
+                    fs.writeFileSync(dest, file.content, 'utf-8')
+                    push(sseEvent({ type: 'file_write', feature_id: feature.featureId, path: file.path }))
+                  } catch { /* skip */ }
+                }
+              }
+
+              const passes = finalQAOutput.passes
+              await prisma.feature.update({
+                where: { id: feature.id },
+                data: {
+                  buildReport: JSON.stringify(finalBuilderOutput),
+                  qaReport: JSON.stringify(finalQAOutput),
+                  passes,
+                },
+              })
+              if (passes) passedFeatureIds.add(feature.id)
+
+              // progress.txt
+              if (buildArtifactDir) {
+                try {
+                  const sc = finalQAOutput.scores
+                  const scoreSummary = `functional=${sc.functional}, data=${sc.data_correctness}, ux=${sc.ux}, visual=${sc.visual}`
+                  const statusIcon = passes ? '✅' : '❌'
+                  progressLog += `[重试R${retryRound}] [${feature.featureId}] ${feature.description}\n`
+                  progressLog += `状态: ${statusIcon} ${passes ? '通过' : '失败'} | QA 分数: ${scoreSummary}\n`
+                  if (!passes && finalQAOutput.reason) {
+                    progressLog += `失败原因: ${finalQAOutput.reason}\n`
+                  }
+                  progressLog += '\n'
+                  fs.writeFileSync(path.join(buildArtifactDir, 'progress.txt'), progressLog, 'utf-8')
+                } catch { /* non-critical */ }
+              }
+
+              push(sseEvent({
+                type: 'qa_result',
+                feature_id: feature.featureId,
+                passes,
+                description: feature.description,
+                errorMessage: passes ? undefined : finalQAOutput.reason,
+                scores: finalQAOutput.scores,
+              }))
+            }
+
+            // 推送本轮重试完成
+            const stillFailed = allFeatures.filter(f => !passedFeatureIds.has(f.id))
+            push(sseEvent({
+              type: 'auto_retry_wave_done',
+              wave: retryRound,
+              passed: currentFailed.length - stillFailed.length,
+              failed: stillFailed.length,
+            }))
+
+            if (stillFailed.length === 0) break
+          }
+        }
+
         // ── nextjs / vite：沙箱最终验证 ──────────────────────────────
         if (project.techStack !== 'vanilla' && outputDir) {
           push(sseEvent({ type: 'progress', message: '正在启动沙箱，进行浏览器最终验证...' }))

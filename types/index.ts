@@ -109,3 +109,6 @@ export type SSEMessage =
   | { type: 'wave_start'; waveIndex: number; count: number; totalWaves: number }
   | { type: 'wave_done'; waveIndex: number; passed: number; failed: number }
   | { type: 'cancelled'; message: string }
+  | { type: 'auto_retry_start'; message: string; total: number }
+  | { type: 'auto_retry_wave'; wave: number; total: number; maxWaves: number }
+  | { type: 'auto_retry_wave_done'; wave: number; passed: number; failed: number }

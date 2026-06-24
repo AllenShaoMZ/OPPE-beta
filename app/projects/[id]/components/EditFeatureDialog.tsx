@@ -3,6 +3,7 @@
 import { Dialog } from '@base-ui/react/dialog'
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { useToast } from '@/app/components/Toast'
 
 interface EditFeatureDialogProps {
   projectId: number
@@ -27,6 +28,7 @@ export default function EditFeatureDialog({
   const [rebuilding, setRebuilding] = useState(false)
   const [error, setError] = useState('')
   const router = useRouter()
+  const { showToast } = useToast()
 
   // Reset form when opening
   function handleOpen(open: boolean) {
@@ -99,12 +101,12 @@ export default function EditFeatureDialog({
 
       if (!patchRes.ok) {
         const data = (await patchRes.json()) as { error?: string }
-        setError(data.error ?? '保存失败')
+        showToast({ type: 'error', message: data.error ?? '保存失败' })
         setSaving(false)
         return
       }
     } catch {
-      setError('保存失败，请稍后重试')
+      showToast({ type: 'error', message: '保存失败，请稍后重试' })
       setSaving(false)
       return
     }
@@ -121,12 +123,12 @@ export default function EditFeatureDialog({
 
       if (!retryRes.ok) {
         const data = (await retryRes.json()) as { error?: string }
-        setError(`重建失败: ${data.error ?? '未知错误'}`)
+        showToast({ type: 'error', message: `重建失败: ${data.error ?? '未知错误'}` })
         setRebuilding(false)
         return
       }
     } catch {
-      setError('重建请求失败，请稍后重试')
+      showToast({ type: 'error', message: '重建请求失败，请稍后重试' })
       setRebuilding(false)
       return
     }

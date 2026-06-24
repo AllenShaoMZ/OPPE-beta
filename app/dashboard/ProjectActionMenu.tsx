@@ -2,6 +2,7 @@
 
 import { useState, useRef, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
+import { useToast } from '@/app/components/Toast'
 
 interface ProjectActionMenuProps {
   projectId: number
@@ -19,6 +20,7 @@ export default function ProjectActionMenu({ projectId, projectName, recordCount 
   const [renameError, setRenameError] = useState('')
   const [deleteLoading, setDeleteLoading] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
+  const { showToast } = useToast()
 
   useEffect(() => {
     if (!menuOpen) return
@@ -91,10 +93,10 @@ export default function ProjectActionMenu({ projectId, projectName, recordCount 
         router.refresh()
       } else {
         const data = (await res.json()) as { error?: string }
-        alert(data.error ?? '删除失败')
+        showToast({ type: 'error', message: data.error ?? '删除失败' })
       }
     } catch {
-      alert('删除失败，请稍后重试')
+      showToast({ type: 'error', message: '删除失败，请稍后重试' })
     } finally {
       setDeleteLoading(false)
     }

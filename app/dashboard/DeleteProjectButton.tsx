@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { useToast } from '@/app/components/Toast'
 
 interface DeleteProjectButtonProps {
   projectId: number
@@ -12,6 +13,7 @@ interface DeleteProjectButtonProps {
 export default function DeleteProjectButton({ projectId, projectName }: DeleteProjectButtonProps) {
   const router = useRouter()
   const [loading, setLoading] = useState(false)
+  const { showToast } = useToast()
 
   async function handleDelete(e: React.MouseEvent) {
     // 阻止事件冒泡，防止触发 Link 跳转
@@ -37,10 +39,10 @@ export default function DeleteProjectButton({ projectId, projectName }: DeletePr
         router.refresh()
       } else {
         const data = (await res.json()) as { error?: string }
-        alert(data.error ?? '删除失败，请稍后重试')
+        showToast({ type: 'error', message: data.error ?? '删除失败，请稍后重试' })
       }
     } catch {
-      alert('删除失败，请稍后重试')
+      showToast({ type: 'error', message: '删除失败，请稍后重试' })
     } finally {
       setLoading(false)
     }

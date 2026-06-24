@@ -1,9 +1,11 @@
 'use client'
 
 import { useState } from 'react'
+import { useToast } from '@/app/components/Toast'
 
 export function GenerateSecretButton() {
   const [copied, setCopied] = useState(false)
+  const { showToast } = useToast()
 
   const handleGenerate = () => {
     // Generate a strong 64-char hex secret using Web Crypto API
@@ -20,7 +22,7 @@ export function GenerateSecretButton() {
       },
       () => {
         // Fallback: clipboard API may fail in insecure contexts
-        alert('无法自动复制，请手动复制：\n' + secret)
+        showToast({ type: 'error', message: '无法自动复制，请手动复制：\n' + secret })
       }
     )
   }

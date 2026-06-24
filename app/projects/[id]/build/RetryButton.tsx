@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { useToast } from '@/app/components/Toast'
 
 interface RetryResult {
   passes: boolean
@@ -17,12 +18,11 @@ interface RetryButtonProps {
 
 export default function RetryButton({ projectId, featureId, onResult }: RetryButtonProps) {
   const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
   const [result, setResult] = useState<RetryResult | null>(null)
+  const { showToast } = useToast()
 
   async function handleRetry() {
     setLoading(true)
-    setError(null)
     setResult(null)
 
     try {
@@ -38,7 +38,7 @@ export default function RetryButton({ projectId, featureId, onResult }: RetryBut
       setResult(data)
       onResult?.(data)
     } catch (err) {
-      setError(err instanceof Error ? err.message : '重试失败')
+      showToast({ type: 'error', message: err instanceof Error ? err.message : '重试失败' })
     } finally {
       setLoading(false)
     }
@@ -56,7 +56,6 @@ export default function RetryButton({ projectId, featureId, onResult }: RetryBut
 
   return (
     <div className="flex items-center gap-2">
-      {error && <span className="text-xs text-red-600">{error}</span>}
       <button
         onClick={handleRetry}
         disabled={loading}

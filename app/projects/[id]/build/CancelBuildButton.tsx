@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { useToast } from '@/app/components/Toast'
 
 interface CancelBuildButtonProps {
   projectId: number
@@ -9,6 +10,7 @@ interface CancelBuildButtonProps {
 export default function CancelBuildButton({ projectId }: CancelBuildButtonProps) {
   const [loading, setLoading] = useState(false)
   const [confirmed, setConfirmed] = useState(false)
+  const { showToast } = useToast()
 
   async function handleCancel() {
     if (!confirmed) {
@@ -28,7 +30,7 @@ export default function CancelBuildButton({ projectId }: CancelBuildButtonProps)
       // 刷新页面以反映取消状态
       window.location.reload()
     } catch (err) {
-      alert(err instanceof Error ? err.message : '取消失败')
+      showToast({ type: 'error', message: err instanceof Error ? err.message : '取消失败' })
       setLoading(false)
       setConfirmed(false)
     }

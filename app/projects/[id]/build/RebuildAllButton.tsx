@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { useToast } from '@/app/components/Toast'
 
 interface RebuildAllButtonProps {
   projectId: number
@@ -8,14 +9,13 @@ interface RebuildAllButtonProps {
 
 export default function RebuildAllButton({ projectId }: RebuildAllButtonProps) {
   const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const { showToast } = useToast()
 
   async function handleRebuild() {
     const confirmed = window.confirm('重新构建会重置所有功能的验证状态并重新执行完整构建流程。确定继续吗？')
     if (!confirmed) return
 
     setLoading(true)
-    setError(null)
     try {
       const res = await fetch(`/api/projects/${projectId}/rebuild`, { method: 'POST' })
       if (res.ok) {
@@ -23,11 +23,11 @@ export default function RebuildAllButton({ projectId }: RebuildAllButtonProps) {
       } else {
         const data = await res.json().catch(() => ({ error: '服务器响应异常' }))
         const msg = (data as { error?: string }).error ?? '操作失败，请稍后重试'
-        setError(msg)
+        showToast({ type: 'error', message: msg })
       }
     } catch (err) {
       console.error('[RebuildAll]', err)
-      setError('网络请求失败，请检查网络连接后重试')
+      showToast({ type: 'error', message: '网络请求失败，请检查网络连接后重试' })
     } finally {
       setLoading(false)
     }
@@ -57,11 +57,6 @@ export default function RebuildAllButton({ projectId }: RebuildAllButtonProps) {
           </>
         )}
       </button>
-      {error && (
-        <span className="text-xs text-red-600 bg-red-50 border border-red-200 rounded px-2 py-1">
-          {error}
-        </span>
-      )}
     </div>
   )
 }

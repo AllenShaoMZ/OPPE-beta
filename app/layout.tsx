@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Inter } from "next/font/google";
 import "./globals.css";
 import { Providers } from "./components/Providers";
+import { ToastProvider } from "./components/Toast";
 import { ErrorGuard } from "./error-guard";
 
 const inter = Inter({ subsets: ['latin'] });
@@ -20,7 +21,9 @@ export default function RootLayout({
     <html lang="zh">
       <body className={`${inter.className} antialiased`}>
         <Providers>
-          <ErrorGuard>{children}</ErrorGuard>
+          <ToastProvider>
+            <ErrorGuard>{children}</ErrorGuard>
+          </ToastProvider>
         </Providers>
       </body>
     </html>
