@@ -465,11 +465,31 @@ function BarChart({
 
 // ── Empty state ───────────────────────────────────────────────────────────────
 
-function EmptyState({ message }: { message?: string }) {
+function EmptyState({
+  emoji = '📭',
+  message,
+  actionLabel,
+  onAction,
+  className = '',
+}: {
+  emoji?: string
+  message?: string
+  actionLabel?: string
+  onAction?: () => void
+  className?: string
+}) {
   return (
-    <div className="bg-white rounded-xl border border-gray-200 shadow-sm px-6 py-12 text-center">
-      <div className="text-4xl mb-3">📭</div>
-      <p className="text-sm text-gray-400">{message ?? '还没有记录，点击上方按钮添加第一条吧'}</p>
+    <div className={`border-2 border-dashed border-gray-300 rounded-xl p-8 text-center ${className}`}>
+      <div className="text-4xl mb-3">{emoji}</div>
+      <p className="text-sm text-gray-400 mb-4">{message ?? '还没有记录，点击上方按钮添加第一条吧'}</p>
+      {actionLabel && onAction && (
+        <button
+          onClick={onAction}
+          className="px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-medium hover:bg-blue-700 transition inline-flex items-center gap-1.5"
+        >
+          {actionLabel}
+        </button>
+      )}
     </div>
   )
 }
@@ -521,6 +541,7 @@ function TableView({
   onDelete,
   onBatchDelete,
   onEdit,
+  onAddRequest,
 }: {
   records: ToolRecord[]
   fields: ToolField[]
@@ -528,6 +549,7 @@ function TableView({
   onDelete: (id: number) => Promise<void>
   onBatchDelete: (ids: number[]) => Promise<void>
   onEdit: (id: number, data: Record<string, string>) => Promise<void>
+  onAddRequest: () => void
 }) {
   const [sort, setSort] = useState<SortState | null>(null)
   const [search, setSearch] = useState('')
@@ -620,7 +642,7 @@ function TableView({
     return <span className="ml-1 text-blue-500 select-none">{sort.dir === 'asc' ? '↑' : '↓'}</span>
   }
 
-  if (records.length === 0) return <EmptyState />
+  if (records.length === 0) return <EmptyState emoji="📋" message="暂无记录，点击右上角「新增记录」开始使用" />
 
   return (
     <>
@@ -767,19 +789,21 @@ function CardsView({
   primaryField,
   onDelete,
   onEdit,
+  onAddRequest,
 }: {
   records: ToolRecord[]
   fields: ToolField[]
   primaryField: string
   onDelete: (id: number) => Promise<void>
   onEdit: (id: number, data: Record<string, string>) => Promise<void>
+  onAddRequest: () => void
 }) {
   const [deleteConfirmId, setDeleteConfirmId] = useState<number | null>(null)
   const [editingId, setEditingId] = useState<number | null>(null)
   const [editDialogOpen, setEditDialogOpen] = useState(false)
   const editDataRef = useRef<Record<string, string> | null>(null)
 
-  if (records.length === 0) return <EmptyState message="还没有记录，点击上方按钮添加第一条吧" />
+  const isEmpty = records.length === 0
 
   return (
     <>
@@ -806,9 +830,18 @@ function CardsView({
       </Dialog>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-        {records.map((record) => {
-          const data = parseRecord(record)
-          return (
+        {isEmpty ? (
+          <div
+            className="border-2 border-dashed border-gray-300 rounded-xl p-8 text-center cursor-pointer hover:border-blue-400 hover:bg-blue-50/30 transition"
+            onClick={onAddRequest}
+          >
+            <div className="text-4xl mb-3">➕</div>
+            <p className="text-sm text-gray-400">点击下方按钮添加第一条记录</p>
+          </div>
+        ) : 
+          records.map((record) => {
+            const data = parseRecord(record)
+            return (
             <div key={record.id} className="bg-white rounded-xl border border-gray-200 shadow-sm p-5 hover:shadow-md transition-shadow">
               {/* primary field as title */}
               <h4 className="text-base font-semibold text-gray-900 mb-2 line-clamp-2">
@@ -859,12 +892,14 @@ function KanbanView({
   primaryField,
   onDelete,
   onEdit,
+  onAddRequest,
 }: {
   records: ToolRecord[]
   fields: ToolField[]
   primaryField: string
   onDelete: (id: number) => Promise<void>
   onEdit: (id: number, data: Record<string, string>) => Promise<void>
+  onAddRequest: () => void
 }) {
   const [deleteConfirmId, setDeleteConfirmId] = useState<number | null>(null)
   const [editingId, setEditingId] = useState<number | null>(null)
@@ -879,7 +914,7 @@ function KanbanView({
   if (!statusField || !statusField.options) {
     // Fallback to cards mode
     return (
-      <CardsView records={records} fields={fields} primaryField={primaryField} onDelete={onDelete} onEdit={onEdit} />
+      <CardsView records={records} fields={fields} primaryField={primaryField} onDelete={onDelete} onEdit={onEdit} onAddRequest={onAddRequest} />
     )
   }
 
@@ -905,9 +940,6 @@ function KanbanView({
     'done': '✅ 已完成', '已完成': '✅ 已完成', '完成': '✅ 完成',
     'closed': '📁 已关闭', '关闭': '📁 已关闭', 'cancelled': '❌ 已取消', '取消': '❌ 已取消',
   }
-
-  if (records.length === 0)
-    return <EmptyState message="还没有记录，点击上方按钮添加第一条吧" />
 
   return (
     <>
@@ -983,7 +1015,7 @@ function KanbanView({
                   )
                 })}
                 {colRecords.length === 0 && (
-                  <p className="text-xs text-gray-400 text-center py-4">暂无</p>
+                  <p className="text-xs text-gray-400 text-center py-4">暂无记录</p>
                 )}
               </div>
             </div>
@@ -1003,6 +1035,7 @@ function DashboardView({
   chartConfig,
   onDelete,
   onEdit,
+  onAddRequest,
 }: {
   records: ToolRecord[]
   fields: ToolField[]
@@ -1011,6 +1044,7 @@ function DashboardView({
   chartConfig: ChartConfig
   onDelete: (id: number) => Promise<void>
   onEdit: (id: number, data: Record<string, string>) => Promise<void>
+  onAddRequest: () => void
 }) {
   const [deleteConfirmId, setDeleteConfirmId] = useState<number | null>(null)
   const [editingId, setEditingId] = useState<number | null>(null)
@@ -1030,8 +1064,8 @@ function DashboardView({
       .map(([label, value]) => ({ label, value }))
       .sort((a, b) => b.value - a.value)
   })()
-
-  if (records.length === 0) return <EmptyState message="还没有数据，点击新增记录开始吧" />
+ 
+  const isEmpty = records.length === 0
 
   return (
     <>
@@ -1061,38 +1095,49 @@ function DashboardView({
       <StatBar stats={stats} records={records} />
 
       {/* Chart + quick stats row */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-6">
-        <div className="lg:col-span-2 bg-white rounded-xl border border-gray-200 shadow-sm p-5 flex items-center justify-center">
-          {chartConfig.type === 'pie' ? (
-            <PieChart data={chartData} title={chartConfig.title} />
-          ) : chartConfig.type === 'bar' ? (
-            <BarChart data={chartData} title={chartConfig.title} />
-          ) : (
-            <div className="text-sm text-gray-400">不支持的图表类型</div>
-          )}
-        </div>
-        {/* Quick summary list */}
-        <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-5">
-          <h4 className="text-sm font-semibold text-gray-700 mb-3">📋 {chartConfig.title ?? '分类汇总'}</h4>
-          {chartData.length === 0 ? (
-            <p className="text-xs text-gray-400">暂无数据</p>
-          ) : (
-            <div className="space-y-2">
-              {chartData.slice(0, 8).map((d, i) => (
-                <div key={i} className="flex items-center justify-between text-sm">
-                  <div className="flex items-center gap-2 truncate">
-                    <span className="w-2 h-2 rounded-sm shrink-0" style={{ backgroundColor: CHART_COLORS[i % CHART_COLORS.length] }} />
-                    <span className="text-gray-600 truncate">{d.label}</span>
+      {isEmpty ? (
+        <EmptyState
+          emoji="📊"
+          message="还没有任何记录"
+          actionLabel="📝 添加第一条记录"
+          onAction={onAddRequest}
+          className="mb-6"
+        />
+      ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-6">
+          <div className="lg:col-span-2 bg-white rounded-xl border border-gray-200 shadow-sm p-5 flex items-center justify-center">
+            {chartConfig.type === 'pie' ? (
+              <PieChart data={chartData} title={chartConfig.title} />
+            ) : chartConfig.type === 'bar' ? (
+              <BarChart data={chartData} title={chartConfig.title} />
+            ) : (
+              <div className="text-sm text-gray-400">不支持的图表类型</div>
+            )}
+          </div>
+          {/* Quick summary list */}
+          <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-5">
+            <h4 className="text-sm font-semibold text-gray-700 mb-3">📋 {chartConfig.title ?? '分类汇总'}</h4>
+            {chartData.length === 0 ? (
+              <p className="text-xs text-gray-400">暂无数据</p>
+            ) : (
+              <div className="space-y-2">
+                {chartData.slice(0, 8).map((d, i) => (
+                  <div key={i} className="flex items-center justify-between text-sm">
+                    <div className="flex items-center gap-2 truncate">
+                      <span className="w-2 h-2 rounded-sm shrink-0" style={{ backgroundColor: CHART_COLORS[i % CHART_COLORS.length] }} />
+                      <span className="text-gray-600 truncate">{d.label}</span>
+                    </div>
+                    <span className="text-gray-800 font-medium shrink-0 ml-2">{d.value.toLocaleString('zh-CN')}</span>
                   </div>
-                  <span className="text-gray-800 font-medium shrink-0 ml-2">{d.value.toLocaleString('zh-CN')}</span>
-                </div>
-              ))}
-            </div>
-          )}
+                ))}
+              </div>
+            )}
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Record table */}
+      {!isEmpty && (
       <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
@@ -1148,6 +1193,7 @@ function DashboardView({
           </div>
         )}
       </div>
+      )}
     </>
   )
 }
@@ -1160,6 +1206,7 @@ export default function ToolApp({ schema, projectId }: ToolAppProps) {
 
   const displayMode = schema.displayMode ?? 'table'
   const hasChartConfig = displayMode === 'dashboard' && schema.chartConfig
+  const isKanbanEmpty = displayMode === 'kanban' && records.length === 0 && !loading
 
   return (
     <div>
@@ -1175,7 +1222,7 @@ export default function ToolApp({ schema, projectId }: ToolAppProps) {
         </span>
         <button
           onClick={() => setAddDialogOpen(true)}
-          className="px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-medium hover:bg-blue-700 transition flex items-center gap-1.5"
+          className={`px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-medium hover:bg-blue-700 transition flex items-center gap-1.5 ${isKanbanEmpty ? 'animate-pulse' : ''}`}
         >
           <span className="text-base">+</span> 新增记录
         </button>
@@ -1209,6 +1256,7 @@ export default function ToolApp({ schema, projectId }: ToolAppProps) {
               chartConfig={schema.chartConfig!}
               onDelete={handleDelete}
               onEdit={handleEdit}
+              onAddRequest={() => setAddDialogOpen(true)}
             />
           ) : displayMode === 'cards' ? (
             <CardsView
@@ -1217,6 +1265,7 @@ export default function ToolApp({ schema, projectId }: ToolAppProps) {
               primaryField={schema.primaryField}
               onDelete={handleDelete}
               onEdit={handleEdit}
+              onAddRequest={() => setAddDialogOpen(true)}
             />
           ) : displayMode === 'kanban' ? (
             <KanbanView
@@ -1225,6 +1274,7 @@ export default function ToolApp({ schema, projectId }: ToolAppProps) {
               primaryField={schema.primaryField}
               onDelete={handleDelete}
               onEdit={handleEdit}
+              onAddRequest={() => setAddDialogOpen(true)}
             />
           ) : (
             <TableView
@@ -1234,6 +1284,7 @@ export default function ToolApp({ schema, projectId }: ToolAppProps) {
               onDelete={handleDelete}
               onBatchDelete={handleBatchDelete}
               onEdit={handleEdit}
+              onAddRequest={() => setAddDialogOpen(true)}
             />
           )}
         </>

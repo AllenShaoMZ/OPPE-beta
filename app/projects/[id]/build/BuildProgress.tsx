@@ -48,6 +48,32 @@ export default function BuildProgress({ projectId, totalFeatures, outputDirector
   const [cleanupDone, setCleanupDone] = useState(false)
   const startTimeRef = useRef<number>(0)
 
+  // 浏览器通知：从 localStorage 读取是否勾选「完成后通知我」
+  const [notifyEnabled, setNotifyEnabled] = useState(() => {
+    if (typeof window === 'undefined') return true
+    try {
+      const saved = localStorage.getItem('oppe-build-notify')
+      return saved !== null ? saved === 'true' : true
+    } catch { return true }
+  })
+
+  function sendBuildNotification(title: string, body: string) {
+    if (typeof window === 'undefined' || !('Notification' in window)) return
+    if (Notification.permission === 'granted') {
+      const n = new Notification(title, { body, icon: '/favicon.ico' })
+      n.onclick = () => { window.focus(); n.close() }
+    } else if (Notification.permission === 'default') {
+      Notification.requestPermission().then((perm) => {
+        if (perm === 'granted') {
+          const n = new Notification(title, { body, icon: '/favicon.ico' })
+          n.onclick = () => { window.focus(); n.close() }
+        }
+        // denied → 静默失败
+      })
+    }
+    // 'denied' → 静默失败
+  }
+
   useEffect(() => {
     const es = new EventSource(`/api/projects/${projectId}/stream`)
     startTimeRef.current = Date.now()
@@ -159,6 +185,20 @@ export default function BuildProgress({ projectId, totalFeatures, outputDirector
     }
   }, [projectId, retryId])
 
+  // 构建完成时发送浏览器通知
+  useEffect(() => {
+    if (!done || !notifyEnabled) return
+    const p = Array.from(qaStatusMap.values()).filter((s) => s === 'passed').length
+    const f = Array.from(qaStatusMap.values()).filter((s) => s === 'failed').length
+    sendBuildNotification('OPPE 构建完成 🎉', `${p} 个功能通过验证，${f} 个失败`)
+  }, [done, notifyEnabled, qaStatusMap])
+
+  // 构建出错时发送浏览器通知
+  useEffect(() => {
+    if (!error || !notifyEnabled) return
+    sendBuildNotification('OPPE 构建失败 ❌', error.slice(0, 100))
+  }, [error, notifyEnabled])
+
   const completedCount = Array.from(qaStatusMap.values()).filter(
     (s) => s === 'passed' || s === 'failed'
   ).length
@@ -179,7 +219,21 @@ export default function BuildProgress({ projectId, totalFeatures, outputDirector
     <div className="bg-white rounded-xl border border-gray-200 shadow-sm mt-6">
       <div className="px-6 py-4 border-b border-gray-100">
         <div className="flex items-center justify-between mb-2">
-          <h2 className="text-base font-semibold text-gray-900">构建进度</h2>
+          <div className="flex items-center gap-3">
+            <h2 className="text-base font-semibold text-gray-900">构建进度</h2>
+            <label className="flex items-center gap-1.5 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={notifyEnabled}
+                onChange={(e) => {
+                  setNotifyEnabled(e.target.checked)
+                  try { localStorage.setItem('oppe-build-notify', String(e.target.checked)) } catch { /* ignore */ }
+                }}
+                className="w-3.5 h-3.5 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+              />
+              <span className="text-xs text-gray-500">🔔 完成后通知我</span>
+            </label>
+          </div>
           <span className="text-sm font-medium text-gray-600">{displayPercent}%</span>
         </div>
         <div className="w-full bg-gray-100 rounded-full h-2 overflow-hidden">
