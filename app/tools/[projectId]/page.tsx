@@ -6,6 +6,7 @@ import ToolApp from './ToolApp'
 import RebuildButton from './RebuildButton'
 import VisibilityToggle from './VisibilityToggle'
 import RegenerateSchemaButton from './RegenerateSchemaButton'
+import AnalyticsPanel from './AnalyticsPanel'
 import type { ToolSchema } from '@/types'
 
 interface ToolPageProps {
@@ -118,6 +119,9 @@ export default async function ToolPage({ params }: ToolPageProps) {
             </div>
           </div>
         </div>
+
+        {/* 使用统计面板（仅 owner 可见） */}
+        {isOwner && <AnalyticsPanel projectId={projectIdNum} />}
 
         {/* 主内容区：动态工具界面 or 降级功能列表 */}
         {parsedSchema ? (
