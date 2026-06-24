@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import RetryButton from '../build/RetryButton'
+import FailureSummary from './FailureSummary'
 
 interface QAScores {
   functional: number
@@ -15,6 +16,8 @@ interface QAOutput {
   scores: QAScores
   passes: boolean
   reason: string
+  failureCategory?: string
+  failureSummary?: string
 }
 
 interface BuilderOutput {
@@ -74,6 +77,17 @@ export default function BuildReport({ projectId, features }: BuildReportProps) {
     return { ...f, qa, builder, passes }
   })
 
+  // 构建失败功能列表（供 FailureSummary 使用）
+  const failedFeatures = parsed
+    .filter((f) => !f.passes && f.qa?.failureCategory)
+    .map((f) => ({
+      id: f.id,
+      featureId: f.featureId,
+      description: f.description,
+      failureCategory: (f.qa?.failureCategory ?? 'unknown') as 'code_error' | 'env_issue' | 'qa_criteria' | 'empty_output' | 'unknown',
+      failureSummary: f.qa?.failureSummary ?? f.qa?.reason ?? '',
+    }))
+
   const passedCount = parsed.filter((f) => f.passes).length
   const dims = (['functional', 'data_correctness', 'ux', 'visual'] as (keyof QAScores)[])
   const dimAvgs = Object.fromEntries(
@@ -109,6 +123,11 @@ export default function BuildReport({ projectId, features }: BuildReportProps) {
 
       {!collapsed && (
         <>
+          {/* 失败原因分析（仅在有失败功能时展示） */}
+          {failedFeatures.length > 0 && (
+            <FailureSummary features={failedFeatures} />
+          )}
+
           {/* 均分汇总 */}
           <div className="px-6 py-3 border-b border-gray-50 flex flex-wrap gap-3">
             {dims.map((d) => (

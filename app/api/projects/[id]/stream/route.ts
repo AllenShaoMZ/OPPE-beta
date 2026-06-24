@@ -11,7 +11,7 @@ import { runBrowserCheck, buildEvidenceQAPrompt } from '@/lib/qa-runner'
 import { startSandbox, stopSandbox } from '@/lib/sandbox'
 import { computeWaves, type BuildFeature } from '@/lib/build-coordinator'
 import { activeBuilds } from '@/lib/build-cancel'
-import type { ToolSchema, BuilderSelfAssessment } from '@/types'
+import type { ToolSchema, BuilderSelfAssessment, FailureCategory } from '@/types'
 import fs from 'fs'
 import path from 'path'
 
@@ -218,6 +218,47 @@ function buildCodeQAPrompt(
     ...generatedFiles.map((f) => `--- ${f.path} ---\n${f.content}`),
     ...selfAssessmentBlock,
   ].join('\n')
+}
+
+/**
+ * 分类构建失败原因 — 根据 QA 报告和 Builder 报告的文本内容自动归类。
+ * 返回 `{ failureCategory, failureSummary }`。
+ */
+function classifyFailure(qaText: string, builderText: string): { failureCategory: string; failureSummary: string } {
+  const combined = `${qaText}\n${builderText}`.toLowerCase()
+  const summary = combined.trim().slice(0, 100)
+
+  // 空输出检测：buildReport 为空或仅空白
+  const builderTrimmed = builderText.trim()
+  if (!builderTrimmed || builderTrimmed === '{}' || builderTrimmed === '[]') {
+    return { failureCategory: 'empty_output', failureSummary: summary || '(空输出)' }
+  }
+
+  // 代码错误关键词
+  const codeErrorPatterns = [
+    'typeerror', 'referenceerror', 'syntaxerror',
+    '编译错误', 'import', 'undefined', 'cannot read',
+  ]
+  if (codeErrorPatterns.some((p) => combined.includes(p))) {
+    return { failureCategory: 'code_error', failureSummary: summary }
+  }
+
+  // 环境问题关键词
+  const envPatterns = [
+    'timeout', 'connect', 'econnrefused', 'enotfound',
+    'fetch failed', 'network', 'port',
+  ]
+  if (envPatterns.some((p) => combined.includes(p))) {
+    return { failureCategory: 'env_issue', failureSummary: summary }
+  }
+
+  // QA 验收标准不达标
+  const qaPatterns = ['不符合验收标准', '验收标准', 'criteria']
+  if (qaPatterns.some((p) => combined.includes(p))) {
+    return { failureCategory: 'qa_criteria', failureSummary: summary }
+  }
+
+  return { failureCategory: 'unknown', failureSummary: summary }
 }
 
 export async function GET(request: NextRequest, { params }: RouteParams) {
@@ -459,6 +500,16 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
 
       finalBuilderOutput = builderOutput
       finalQAOutput = qaOutput
+
+      // QA 失败时自动分类失败原因
+      if (!qaOutput.passes) {
+        const builderText = JSON.stringify(builderOutput)
+        const qaText = JSON.stringify(qaOutput)
+        const classification = classifyFailure(qaText, builderText)
+        finalQAOutput.failureCategory = classification.failureCategory
+        finalQAOutput.failureSummary = classification.failureSummary
+      }
+
       if (qaOutput.passes) break
 
       if (round < MAX_ROUNDS) {
@@ -537,12 +588,14 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
               description: blockedFeature.description,
               errorMessage: `依赖的功能未通过验证：${bf.dependencies.filter((d) => failedDepIds.has(d)).join(', ')}`,
               scores: { functional: 0, data_correctness: 0, ux: 0, visual: 0 },
+              failureCategory: 'unknown' as const,
+              failureSummary: `依赖的功能未通过验证`,
             }))
             await prisma.feature.update({
               where: { id: blockedFeature.id },
               data: {
                 buildReport: JSON.stringify({ files: [], plan: '依赖功能失败，跳过构建', selfAssessment: { criteria_results: [], notes: '' } }),
-                qaReport: JSON.stringify({ criteria_results: [], scores: { functional: 0, data_correctness: 0, ux: 0, visual: 0 }, passes: false, reason: `依赖的功能未通过验证` }),
+                qaReport: JSON.stringify({ criteria_results: [], scores: { functional: 0, data_correctness: 0, ux: 0, visual: 0 }, passes: false, reason: `依赖的功能未通过验证`, failureCategory: 'unknown', failureSummary: '依赖的功能未通过验证' }),
                 passes: false,
               },
             })
@@ -592,7 +645,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
                 return {
                   feature,
                   finalBuilderOutput: { files: [], plan: '构建异常', selfAssessment: { criteria_results: [], notes: '' } } as BuilderOutput,
-                  finalQAOutput: { criteria_results: [], scores: { functional: 0, data_correctness: 0, ux: 0, visual: 0 }, passes: false, reason: `构建异常：${err instanceof Error ? err.message : '未知错误'}` } as QAOutput,
+                  finalQAOutput: { criteria_results: [], scores: { functional: 0, data_correctness: 0, ux: 0, visual: 0 }, passes: false, reason: `构建异常：${err instanceof Error ? err.message : '未知错误'}`, failureCategory: 'env_issue', failureSummary: `构建异常：${err instanceof Error ? err.message.slice(0, 80) : '未知错误'}` } as QAOutput,
                   collectedFiles: [] as GeneratedFile[],
                 }
               }
@@ -656,6 +709,8 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
             description: feature.description,
             errorMessage: passes ? undefined : finalQAOutput.reason,
             scores: finalQAOutput.scores,
+            failureCategory: passes ? undefined : finalQAOutput.failureCategory as FailureCategory | undefined,
+            failureSummary: passes ? undefined : finalQAOutput.failureSummary,
           }))
         }
 
@@ -715,7 +770,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
                   return {
                     feature: f,
                     finalBuilderOutput: { files: [], plan: '重试异常', selfAssessment: { criteria_results: [], notes: '' } } as BuilderOutput,
-                    finalQAOutput: { criteria_results: [], scores: { functional: 0, data_correctness: 0, ux: 0, visual: 0 }, passes: false, reason: `重试异常：${err instanceof Error ? err.message : '未知错误'}` } as QAOutput,
+                    finalQAOutput: { criteria_results: [], scores: { functional: 0, data_correctness: 0, ux: 0, visual: 0 }, passes: false, reason: `重试异常：${err instanceof Error ? err.message : '未知错误'}`, failureCategory: 'env_issue', failureSummary: `重试异常：${err instanceof Error ? err.message.slice(0, 80) : '未知错误'}` } as QAOutput,
                     collectedFiles: [] as GeneratedFile[],
                   }
                 }
@@ -775,6 +830,8 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
                 description: feature.description,
                 errorMessage: passes ? undefined : finalQAOutput.reason,
                 scores: finalQAOutput.scores,
+                failureCategory: passes ? undefined : finalQAOutput.failureCategory as FailureCategory | undefined,
+                failureSummary: passes ? undefined : finalQAOutput.failureSummary,
               }))
             }
 

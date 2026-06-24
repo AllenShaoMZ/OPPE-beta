@@ -41,6 +41,8 @@ export default function BuildProgress({ projectId, totalFeatures, outputDirector
   const [builderAssessments, setBuilderAssessments] = useState<Record<string, BuilderSelfAssessment>>({})
   const [qaScores, setQaScores] = useState<Record<string, QAScores>>({})
   const [retryRoundMap, setRetryRoundMap] = useState<Record<string, number>>({})
+  const [failureCategories, setFailureCategories] = useState<Record<string, string>>({})
+  const [failureSummaries, setFailureSummaries] = useState<Record<string, string>>({})
   const [elapsedSec, setElapsedSec] = useState<number | null>(null)
   const [outputFiles, setOutputFiles] = useState<string[]>([])
   const [cleanupDone, setCleanupDone] = useState(false)
@@ -108,6 +110,12 @@ export default function BuildProgress({ projectId, totalFeatures, outputDirector
           }
           if (data.scores) {
             setQaScores((prev) => ({ ...prev, [data.feature_id]: data.scores as QAScores }))
+          }
+          if (!data.passes && data.failureCategory) {
+            setFailureCategories((prev) => ({ ...prev, [data.feature_id]: data.failureCategory as string }))
+          }
+          if (!data.passes && data.failureSummary) {
+            setFailureSummaries((prev) => ({ ...prev, [data.feature_id]: data.failureSummary as string }))
           }
         } else if (data.type === 'done') {
           setElapsedSec(Math.round((Date.now() - startTimeRef.current) / 1000))
@@ -402,6 +410,22 @@ export default function BuildProgress({ projectId, totalFeatures, outputDirector
                       <span className="font-medium">QA 评估：</span>
                       {errorMessages[featureId]}
                     </div>
+                  )}
+                  {/* 失败分类 */}
+                  {qaStatus === 'failed' && failureCategories[featureId] && (
+                    <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${
+                      failureCategories[featureId] === 'code_error' ? 'bg-red-100 text-red-700' :
+                      failureCategories[featureId] === 'env_issue' ? 'bg-yellow-100 text-yellow-700' :
+                      failureCategories[featureId] === 'qa_criteria' ? 'bg-orange-100 text-orange-700' :
+                      failureCategories[featureId] === 'empty_output' ? 'bg-gray-100 text-gray-600' :
+                      'bg-slate-100 text-slate-600'
+                    }`}>
+                      {failureCategories[featureId] === 'code_error' ? '🔴 代码错误' :
+                       failureCategories[featureId] === 'env_issue' ? '🟡 环境问题' :
+                       failureCategories[featureId] === 'qa_criteria' ? '🟠 QA 不达标' :
+                       failureCategories[featureId] === 'empty_output' ? '⚪ 空输出' :
+                       '⬜ 其他'}
+                    </span>
                   )}
                   {/* 失败时显示重试按钮（构建过程中也可使用） */}
                   {qaStatus === 'failed' && (
