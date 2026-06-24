@@ -60,12 +60,24 @@ const SCHEMA_BUILDER_PROMPT = `你是一个数据建模专家。用户会给你�
 5. stats 必须包含一个 count 类型，以及所有 number 字段各对应一个 sum 类型
 6. primaryField 指向最能识别一条记录的字段 key（通常是名称/标题类字段）
 7. 所有 label、placeholder、options.label 使用中文
+8. displayMode 根据工具类型自动判断：
+   - 记账/财务/统计/分析/预算/健康追踪/运动 → "dashboard"
+   - 任务管理/项目管理/工作流/待办/需求管理 → "kanban"
+   - 笔记/收藏/书单/阅读/备忘录/灵感 → "cards"
+   - 其他 → "table"（默认）
+9. 当 displayMode 为 "dashboard" 时，必须输出 chartConfig：
+   - chartConfig.type 为 "pie"（如果 groupByField 是 select/分类字段）或 "bar"（如果 groupByField 是日期字段）
+   - groupByField 指向 fields 中用于分组的字段 key
+   - valueField 指向 fields 中的 number 字段 key
+   - title 为图表中文标题
 
 输出格式：
 {
   "title": "工具中文名称",
   "description": "一句话描述这个工具用来记录什么",
   "primaryField": "某个字段的 key",
+  "displayMode": "dashboard",
+  "chartConfig": { "type": "pie", "groupByField": "category", "valueField": "amount", "title": "支出分类分布" },
   "fields": [
     { "key": "name", "label": "名称", "type": "text", "required": true, "placeholder": "请输入名称" }
   ],

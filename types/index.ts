@@ -50,10 +50,23 @@ export interface StatConfig {
   label: string
 }
 
+// ── 显示模式 ──────────────────────────────────────────────────────────────────
+
+export type DisplayMode = 'table' | 'cards' | 'dashboard' | 'kanban'
+
+export interface ChartConfig {
+  type: 'pie' | 'bar' | 'line'
+  groupByField: string   // 按哪个字段分组
+  valueField: string     // 数值字段
+  title?: string
+}
+
 export interface ToolSchema {
   title: string
   description: string
   primaryField: string
+  displayMode?: DisplayMode  // 根据工具类型自动选择展示形态
+  chartConfig?: ChartConfig  // displayMode 为 dashboard 时的图表配置
   fields: ToolField[]
   stats: StatConfig[]
 }
