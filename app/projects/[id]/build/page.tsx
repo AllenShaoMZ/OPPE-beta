@@ -41,6 +41,231 @@ const categoryColor: Record<string, string> = {
   ux: 'bg-green-100 text-green-700',
 }
 
+// ── 失败智能分析面板 ─────────────────────────────────────────────
+
+interface QAReport {
+  scores?: { functional: number; data_correctness: number; ux: number; visual: number }
+  reason?: string
+}
+
+interface FailureCategoryDef {
+  key: string
+  emoji: string
+  label: string
+  suggestion: string
+  test: (qa: QAReport) => boolean
+}
+
+const FAILURE_CATEGORIES: FailureCategoryDef[] = [
+  {
+    key: 'file',
+    emoji: '📄',
+    label: '文件问题',
+    suggestion: '检查输出目录是否正确，文件是否被 Builder 正确写入',
+    test: (qa) => {
+      const r = (qa.reason ?? '').toLowerCase()
+      return r.includes('file') || r.includes('not found') || r.includes('err_file')
+    },
+  },
+  {
+    key: 'functional',
+    emoji: '⚙️',
+    label: '功能缺失',
+    suggestion: '该功能的代码逻辑未覆盖验收标准，建议编辑功能重新构建',
+    test: (qa) => (qa.scores?.functional ?? 10) < 5,
+  },
+  {
+    key: 'data',
+    emoji: '💾',
+    label: '数据问题',
+    suggestion: 'localStorage/数据库读写逻辑有误，检查数据持久化代码',
+    test: (qa) => (qa.scores?.data_correctness ?? 10) < 5,
+  },
+  {
+    key: 'ui',
+    emoji: '🎨',
+    label: 'UI 问题',
+    suggestion: '页面布局或交互反馈不够完善，建议在编辑中补充UI细节',
+    test: (qa) => (qa.scores?.ux ?? 10) < 5 || (qa.scores?.visual ?? 10) < 5,
+  },
+  {
+    key: 'dependency',
+    emoji: '🔗',
+    label: '依赖失败',
+    suggestion: '依赖的上游功能未通过验证，先修复上游功能',
+    test: (qa) => {
+      const r = qa.reason ?? ''
+      return r.includes('依赖') || r.includes('跳过')
+    },
+  },
+  {
+    key: 'llm',
+    emoji: '🤖',
+    label: 'LLM 异常',
+    suggestion: 'AI 调用失败，可能是 API 余额不足或网络问题，请检查 LLM 配置',
+    test: (qa) => {
+      const r = qa.reason ?? ''
+      return r.includes('解析失败') || r.includes('timeout') || r.includes('异常')
+    },
+  },
+]
+
+interface FailedFeatureInfo {
+  featureId: string
+  description: string
+  reason: string
+}
+
+interface FailureCategoryResult {
+  key: string
+  emoji: string
+  label: string
+  suggestion: string
+  count: number
+  features: FailedFeatureInfo[]
+}
+
+function analyzeFailures(features: Array<{ featureId: string; description: string; qaReport: string | null }>): FailureCategoryResult[] {
+  const results: FailureCategoryResult[] = FAILURE_CATEGORIES.map((def) => ({
+    key: def.key,
+    emoji: def.emoji,
+    label: def.label,
+    suggestion: def.suggestion,
+    count: 0,
+    features: [],
+  }))
+
+  for (const f of features) {
+    if (!f.qaReport) continue
+    let qa: QAReport | null = null
+    try { qa = JSON.parse(f.qaReport) as QAReport } catch { continue }
+    if (!qa) continue
+
+    const info: FailedFeatureInfo = {
+      featureId: f.featureId,
+      description: f.description,
+      reason: qa.reason ?? '',
+    }
+
+    for (let i = 0; i < FAILURE_CATEGORIES.length; i++) {
+      if (FAILURE_CATEGORIES[i].test(qa)) {
+        results[i].count++
+        results[i].features.push(info)
+      }
+    }
+  }
+
+  // 只返回有匹配的分类
+  return results.filter((r) => r.count > 0)
+}
+
+// 分类卡片颜色映射
+const CATEGORY_COLORS: Record<string, { bg: string; border: string; text: string; badge: string }> = {
+  file:         { bg: 'bg-red-50',   border: 'border-red-200',   text: 'text-red-700',   badge: 'bg-red-100 text-red-700' },
+  functional:   { bg: 'bg-orange-50', border: 'border-orange-200', text: 'text-orange-700', badge: 'bg-orange-100 text-orange-700' },
+  data:         { bg: 'bg-yellow-50', border: 'border-yellow-200', text: 'text-yellow-700', badge: 'bg-yellow-100 text-yellow-700' },
+  ui:           { bg: 'bg-purple-50', border: 'border-purple-200', text: 'text-purple-700', badge: 'bg-purple-100 text-purple-700' },
+  dependency:   { bg: 'bg-blue-50',  border: 'border-blue-200',  text: 'text-blue-700',  badge: 'bg-blue-100 text-blue-700' },
+  llm:          { bg: 'bg-pink-50',  border: 'border-pink-200',  text: 'text-pink-700',  badge: 'bg-pink-100 text-pink-700' },
+}
+
+function FailureAnalysis({ features }: { features: Array<{ featureId: string; description: string; qaReport: string | null }> }) {
+  const categories = analyzeFailures(features)
+
+  if (categories.length === 0) return null
+
+  const totalIssues = categories.reduce((sum, c) => sum + c.count, 0)
+
+  return (
+    <div className="bg-white rounded-xl border border-gray-200 shadow-sm mb-6">
+      {/* 标题 */}
+      <div className="px-6 py-4 border-b border-gray-100">
+        <div className="flex items-center gap-2">
+          <svg className="w-5 h-5 text-red-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+            <path strokeLinecap="round" strokeLinejoin="round" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+          </svg>
+          <h2 className="text-base font-semibold text-gray-900">失败原因分析</h2>
+          <span className="text-xs px-2 py-0.5 rounded-full font-medium bg-red-100 text-red-700">
+            {totalIssues} 个问题
+          </span>
+        </div>
+        <p className="text-xs text-gray-400 mt-1">
+          以下对未通过验证的功能进行智能归类，点击分类展开查看详情和修复建议
+        </p>
+      </div>
+
+      {/* 横向分类统计卡片 */}
+      <div className="px-6 py-4 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+        {categories.map((cat) => {
+          const colors = CATEGORY_COLORS[cat.key] ?? CATEGORY_COLORS.file
+          return (
+            <div
+              key={cat.key}
+              className={`rounded-lg border p-3 flex flex-col items-center text-center ${colors.bg} ${colors.border}`}
+            >
+              <span className="text-2xl mb-1">{cat.emoji}</span>
+              <span className={`text-xs font-semibold ${colors.text}`}>{cat.label}</span>
+              <span className={`text-lg font-bold mt-0.5 ${colors.text}`}>{cat.count}</span>
+            </div>
+          )
+        })}
+      </div>
+
+      {/* 分类详情（可展开） */}
+      <div className="divide-y divide-gray-100 border-t border-gray-100">
+        {categories.map((cat) => {
+          const colors = CATEGORY_COLORS[cat.key] ?? CATEGORY_COLORS.file
+          return (
+            <details key={cat.key} className={`group ${colors.bg}`}>
+              <summary className={`px-6 py-3 flex items-center gap-3 cursor-pointer hover:opacity-80 transition-opacity list-none ${colors.border} border-b`}>
+                <span className="text-lg shrink-0">{cat.emoji}</span>
+                <span className={`text-sm font-semibold ${colors.text} flex-1`}>{cat.label}</span>
+                <span className={`text-xs px-2 py-0.5 rounded-full font-medium border ${colors.badge} ${colors.border}`}>
+                  {cat.count} 个功能
+                </span>
+                <svg
+                  className="w-4 h-4 text-gray-400 transition-transform group-open:rotate-180"
+                  fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}
+                >
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+                </svg>
+              </summary>
+
+              {/* 修复建议 */}
+              <div className="px-6 pt-3">
+                <div className="flex items-start gap-2 px-3 py-2 bg-white rounded-lg border border-gray-200">
+                  <span className="shrink-0 text-sm mt-px">💡</span>
+                  <p className="text-xs text-gray-600 leading-relaxed">
+                    <span className="font-medium text-gray-700">修复建议：</span>
+                    {cat.suggestion}
+                  </p>
+                </div>
+              </div>
+
+              {/* 功能列表 */}
+              <div className="px-6 pb-4 pt-2 space-y-2">
+                {cat.features.map((item, idx) => (
+                  <div key={idx} className="bg-white rounded-lg border border-gray-100 px-4 py-3 shadow-sm">
+                    <div className="flex items-center gap-2 mb-1">
+                      <span className="text-xs font-mono text-gray-400">{item.featureId}</span>
+                      <span className="text-sm text-gray-800 font-medium">{item.description}</span>
+                    </div>
+                    {item.reason && (
+                      <p className="text-xs text-red-600 mt-1 leading-relaxed">
+                        <span className="font-medium">失败原因：</span>{item.reason}
+                      </p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </details>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
 // ── 使用手册卡片（按技术栈展示项目打开方式）─────────────────────────────
 
 interface ManualCardProps {
@@ -315,6 +540,19 @@ export default async function BuildPage({ params }: BuildPageProps) {
           )}
         </div>
 
+        {/* 失败智能分析 */}
+        {project.features.filter(f => !f.passes).length > 0 && (
+          <FailureAnalysis
+            features={project.features
+              .filter(f => !f.passes)
+              .map(f => ({
+                featureId: f.featureId,
+                description: f.description,
+                qaReport: f.qaReport,
+              }))}
+          />
+        )}
+
         {/* 功能列表 */}
         <div className="bg-white rounded-xl border border-gray-200 shadow-sm">
           <div className="px-6 py-4 border-b border-gray-100">
@@ -404,6 +642,11 @@ export default async function BuildPage({ params }: BuildPageProps) {
                   <path strokeLinecap="round" strokeLinejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
                 </svg>
               </a>
+              {(project as { outputDirectory?: string | null }).outputDirectory && (
+                <a href={`/api/projects/${projectId}/download`} className="inline-flex items-center gap-2 px-4 py-2 bg-white border border-green-300 text-green-700 text-sm font-medium rounded-lg hover:bg-green-50 transition-colors">
+                  📦 下载
+                </a>
+              )}
             </div>
 
             {/* 使用手册 */}
@@ -436,6 +679,11 @@ export default async function BuildPage({ params }: BuildPageProps) {
                     <path strokeLinecap="round" strokeLinejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
                   </svg>
                 </a>
+                {(project as { outputDirectory?: string | null }).outputDirectory && (
+                  <a href={`/api/projects/${projectId}/download`} className="inline-flex items-center gap-2 px-4 py-2 bg-white border border-orange-300 text-orange-700 text-sm font-medium rounded-lg hover:bg-orange-50 transition-colors">
+                    📦 下载
+                  </a>
+                )}
               </div>
             </div>
 

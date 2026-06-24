@@ -2,6 +2,7 @@
 
 import { useState, useRef, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
+import { Copy } from 'lucide-react'
 import { useToast } from '@/app/components/Toast'
 
 interface ProjectActionMenuProps {
@@ -19,6 +20,7 @@ export default function ProjectActionMenu({ projectId, projectName, recordCount 
   const [renameLoading, setRenameLoading] = useState(false)
   const [renameError, setRenameError] = useState('')
   const [deleteLoading, setDeleteLoading] = useState(false)
+  const [cloneLoading, setCloneLoading] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
   const { showToast } = useToast()
 
@@ -72,6 +74,28 @@ export default function ProjectActionMenu({ projectId, projectName, recordCount 
     }
   }
 
+  async function handleClone(e: React.MouseEvent) {
+    e.preventDefault()
+    setMenuOpen(false)
+    setCloneLoading(true)
+    try {
+      const res = await fetch(`/api/projects/${projectId}/clone`, { method: 'POST' })
+      if (res.ok) {
+        const data = (await res.json()) as { id: number; name: string }
+        showToast({ type: 'success', message: `已复制项目：${data.name}` })
+        router.refresh()
+        router.push(`/projects/${data.id}`)
+      } else {
+        const data = (await res.json()) as { error?: string }
+        showToast({ type: 'error', message: data.error ?? '复制失败' })
+      }
+    } catch {
+      showToast({ type: 'error', message: '复制失败，请稍后重试' })
+    } finally {
+      setCloneLoading(false)
+    }
+  }
+
   function handleRebuild(e: React.MouseEvent) {
     e.preventDefault()
     setMenuOpen(false)
@@ -118,12 +142,20 @@ export default function ProjectActionMenu({ projectId, projectName, recordCount 
         </button>
 
         {menuOpen && (
-          <div className="absolute right-0 top-full mt-1 z-20 w-32 bg-white border border-gray-200 rounded-lg shadow-lg py-1">
+          <div className="absolute right-0 top-full mt-1 z-20 w-36 bg-white border border-gray-200 rounded-lg shadow-lg py-1">
             <button
               onClick={openRename}
               className="w-full text-left px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50 transition-colors"
             >
               重命名
+            </button>
+            <button
+              onClick={handleClone}
+              disabled={cloneLoading}
+              className="w-full text-left px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50 transition-colors flex items-center gap-2 disabled:opacity-50"
+            >
+              <Copy className="w-3.5 h-3.5" />
+              {cloneLoading ? '复制中...' : '复制项目'}
             </button>
             <button
               onClick={handleRebuild}

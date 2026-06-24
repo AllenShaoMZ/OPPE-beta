@@ -147,6 +147,14 @@ export default async function ProjectPage({ params }: ProjectPageProps) {
             >
               📋 查看构建详情
             </a>
+            {(project.status === 'completed' || project.status === 'partial') && (project as { outputDirectory?: string | null }).outputDirectory && (
+              <a
+                href={`/api/projects/${project.id}/download`}
+                className="px-4 py-2 bg-white border border-gray-300 text-gray-700 text-sm font-medium rounded-lg hover:bg-gray-50 transition-colors"
+              >
+                📦 下载项目文件
+              </a>
+            )}
             {project.status === 'completed' && (
               <a
                 href={`/tools/${project.id}`}
