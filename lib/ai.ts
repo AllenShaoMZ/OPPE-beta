@@ -55,14 +55,19 @@ export function classifyLLMError(err: unknown): AgentError {
 
   if (err instanceof AgentError) return err
 
-  // AbortSignal timeout
+  // AbortSignal timeout / abort / cancel / terminated
   if (
     lower.includes('timeout') ||
     lower.includes('aborted') ||
     lower.includes('timed out') ||
+    lower.includes('terminated') ||
     (err instanceof Error && err.name === 'AbortError')
   ) {
-    return new AgentError('LLM_TIMEOUT', `LLM 请求超时：${msg}`, true)
+    return new AgentError('LLM_TIMEOUT', `LLM 请求超时或中断：${msg}`, true)
+  }
+  // 用户主动取消
+  if (lower.includes('cancel') || lower.includes('canceled') || lower.includes('cancelled')) {
+    return new AgentError('LLM_TIMEOUT', `请求已取消：${msg}`, true)
   }
   if (lower.includes('429') || lower.includes('rate limit') || lower.includes('too many requests')) {
     return new AgentError('LLM_RATE_LIMIT', `请求频率超限，请稍后重试：${msg}`, true)
