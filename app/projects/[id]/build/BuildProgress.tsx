@@ -9,6 +9,8 @@ interface BuildProgressProps {
   totalFeatures: number
   outputDirectory?: string | null
   techStack?: string
+  /** 每次 file_write 事件触发时回调，用于联动刷新预览 iframe */
+  onFileWrite?: (path: string) => void
 }
 
 type QAStatus = 'pending' | 'building' | 'qa_checking' | 'retrying' | 'passed' | 'failed'
@@ -20,7 +22,7 @@ interface QAScores {
   visual: number
 }
 
-export default function BuildProgress({ projectId, totalFeatures, outputDirectory, techStack }: BuildProgressProps) {
+export default function BuildProgress({ projectId, totalFeatures, outputDirectory, techStack, onFileWrite }: BuildProgressProps) {
   const [messages, setMessages] = useState<string[]>([])
   const [done, setDone] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -113,6 +115,7 @@ export default function BuildProgress({ projectId, totalFeatures, outputDirector
           es.close()
         } else if (data.type === 'file_write') {
           setOutputFiles((prev) => prev.includes(data.path) ? prev : [...prev, data.path])
+          onFileWrite?.(data.path)
         } else if (data.type === 'file_cleanup') {
           setCleanupDone(true)
         } else if (data.type === 'error') {

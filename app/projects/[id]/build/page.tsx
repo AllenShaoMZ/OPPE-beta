@@ -3,10 +3,11 @@ import { redirect, notFound } from 'next/navigation'
 import { prisma } from '@/lib/prisma'
 import { getRoleByKey } from '@/lib/role-prompts'
 import { getSkill } from '@/lib/skills'
-import BuildProgress from './BuildProgress'
+import BuildView from './BuildView'
 import RetryButton from './RetryButton'
 import RebuildAllButton from './RebuildAllButton'
 import CancelBuildButton from './CancelBuildButton'
+import EditFeatureDialog from '../components/EditFeatureDialog'
 
 interface BuildPageProps {
   params: Promise<{ id: string }>
@@ -356,6 +357,16 @@ export default async function BuildPage({ params }: BuildPageProps) {
                     {!feature.passes && (project.status === 'completed' || project.status === 'failed' || project.status === 'partial') && (
                       <RetryButton projectId={projectId} featureId={feature.featureId} />
                     )}
+                    {/* 编辑按钮 — 所有状态均可编辑 */}
+                    {(project.status === 'completed' || project.status === 'failed' || project.status === 'partial' || project.status === 'cancelled') && (
+                      <EditFeatureDialog
+                        projectId={projectId}
+                        featureId={feature.featureId}
+                        featureDescription={feature.description}
+                        initialSteps={JSON.parse(feature.steps ?? '[]') as string[]}
+                        initialCriteria={JSON.parse(feature.acceptanceCriteria ?? '[]') as string[]}
+                      />
+                    )}
                   </div>
                 </li>
               ))}
@@ -363,9 +374,9 @@ export default async function BuildPage({ params }: BuildPageProps) {
           )}
         </div>
 
-        {/* SSE 实时进度（仅 building 状态时渲染） */}
+        {/* SSE 实时进度 + 预览（仅 building 状态时渲染） */}
         {project.status === 'building' && (
-          <BuildProgress
+          <BuildView
             projectId={projectId}
             totalFeatures={project.features.length}
             outputDirectory={(project as { outputDirectory?: string | null }).outputDirectory}
