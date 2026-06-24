@@ -44,6 +44,10 @@ interface QAOutput {
   reason: string
   /** QA 权威来源 — browser: 浏览器实际验证, llm_review: LLM 代码审查, sandbox: 沙箱最终验证 */
   authority?: 'browser' | 'llm_review' | 'sandbox'
+  /** 失败原因分类 */
+  failureCategory?: string
+  /** 失败原因摘要（摘取前100字符） */
+  failureSummary?: string
 }
 
 const SCHEMA_BUILDER_PROMPT = `你是一个数据建模专家。用户会给你一个工具名称和已实现的功能列表，你需要为该工具设计一个数据录入 Schema。

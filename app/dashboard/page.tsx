@@ -1,11 +1,10 @@
 import { auth } from '@/lib/auth'
 import { redirect } from 'next/navigation'
 import { prisma } from '@/lib/prisma'
-import Link from 'next/link'
 import LogoutButton from './LogoutButton'
 import NewProjectButton from './NewProjectButton'
-import ProjectActionMenu from './ProjectActionMenu'
 import WelcomeGuide from './WelcomeGuide'
+import ProjectList from './ProjectList'
 
 const statusLabel: Record<string, string> = {
   pending: '待规划',
@@ -118,47 +117,11 @@ export default async function DashboardPage() {
         {projects.length === 0 ? (
           <WelcomeGuide />
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {projects.map((project) => (
-              <div key={project.id} className="relative group">
-                <Link
-                  href={project.status === 'failed' || project.status === 'partial' ? `/projects/${project.id}/build` : `/projects/${project.id}`}
-                  className={`rounded-xl border bg-white p-5 shadow-sm hover:shadow-md transition-shadow block ${
-                    project.status === 'failed' ? 'border-red-300' : project.status === 'partial' ? 'border-orange-300' : 'border-gray-200'
-                  }`}
-                >
-                  <div className="flex items-start justify-between gap-2 mb-2">
-                    <h2 className="text-base font-semibold text-gray-900 truncate flex-1">
-                      {project.name}
-                    </h2>
-                    <span
-                      className={`shrink-0 text-xs px-2 py-0.5 rounded-full font-medium ${
-                        statusColor[project.status] ?? 'bg-gray-100 text-gray-500'
-                      }`}
-                    >
-                      {statusLabel[project.status] ?? project.status}
-                    </span>
-                  </div>
-                  <p className="text-xs text-gray-400">
-                    {new Date(project.createdAt).toLocaleDateString('zh-CN')}
-                  </p>
-                  {project._count.toolRecords > 0 && (
-                    <p className="text-xs text-gray-400 mt-1">
-                      {project._count.toolRecords} 条记录
-                    </p>
-                  )}
-                </Link>
-                {/* 统一操作菜单（悬浮时显示在卡片右上角） */}
-                <div className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                  <ProjectActionMenu
-                    projectId={project.id}
-                    projectName={project.name}
-                    recordCount={project._count.toolRecords}
-                  />
-                </div>
-              </div>
-            ))}
-          </div>
+          <ProjectList
+            projects={projects}
+            statusLabel={statusLabel}
+            statusColor={statusColor}
+          />
         )}
       </main>
     </div>
