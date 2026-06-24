@@ -23,7 +23,6 @@ export default function ElicitorFlow({ onComplete }: Props) {
   const [roundIndex, setRoundIndex] = useState(0)
   const [summaryText, setSummaryText] = useState('')
   const [finalRequirements, setFinalRequirements] = useState('')
-  const [techStack, setTechStack] = useState('vanilla')
   const [error, setError] = useState('')
 
   async function callElicit(desc: string, rs: ElicitRound[]) {
@@ -260,54 +259,22 @@ export default function ElicitorFlow({ onComplete }: Props) {
   }
 
   // ── Step: confirming ────────────────────────────────────────────────────────
-  const techOptions = [
-    { value: 'vanilla', label: '单页 Web 工具', desc: 'HTML + CSS + JS，双击即用，数据存本地' },
-    { value: 'nextjs', label: 'Next.js 全栈项目', desc: 'React + TypeScript + Prisma，可部署上线' },
-    { value: 'vite', label: 'Vite + React 前端', desc: '轻量快速，适合纯前端应用' },
-  ]
-
   return (
     <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-6">
       <div className="flex items-center gap-2 mb-4">
         <svg className="w-5 h-5 text-green-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
           <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
         </svg>
-        <h3 className="text-sm font-semibold text-gray-900">需求已收集完成，请确认</h3>
+        <h3 className="text-sm font-semibold text-gray-900">需求已收集完成</h3>
       </div>
 
       <div className="text-sm text-gray-700 bg-gray-50 rounded-lg p-4 leading-relaxed whitespace-pre-wrap mb-5 border border-gray-100 max-h-64 overflow-y-auto">
         {finalRequirements}
       </div>
 
-      {/* 技术栈选择 */}
-      <div className="mb-5">
-        <p className="text-sm font-medium text-gray-700 mb-3">选择项目类型</p>
-        <div className="space-y-2">
-          {techOptions.map((opt) => (
-            <label
-              key={opt.value}
-              className={`flex items-start gap-3 p-3 rounded-lg border cursor-pointer transition-all ${
-                techStack === opt.value
-                  ? 'border-blue-500 bg-blue-50 shadow-sm'
-                  : 'border-gray-200 hover:border-gray-300'
-              }`}
-            >
-              <input
-                type="radio"
-                name="techStack"
-                value={opt.value}
-                checked={techStack === opt.value}
-                onChange={() => setTechStack(opt.value)}
-                className="mt-0.5 h-4 w-4 text-blue-600 focus:ring-blue-500"
-              />
-              <div>
-                <span className="text-sm font-medium text-gray-900">{opt.label}</span>
-                <p className="text-xs text-gray-500 mt-0.5">{opt.desc}</p>
-              </div>
-            </label>
-          ))}
-        </div>
-      </div>
+      <p className="text-xs text-gray-400 mb-4">
+        💡 项目类型将由 Planner 根据需求自动判断（单页工具 / 全栈项目 / 前端应用）
+      </p>
 
       <div className="flex items-center justify-between">
         <button
@@ -317,10 +284,10 @@ export default function ElicitorFlow({ onComplete }: Props) {
           ← 重新来过
         </button>
         <button
-          onClick={() => onComplete(finalRequirements, deriveProjectName(finalRequirements), techStack)}
+          onClick={() => onComplete(finalRequirements, deriveProjectName(finalRequirements), 'vanilla')}
           className="px-6 py-2.5 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-700 transition-colors"
         >
-          创建项目并开始规划
+          创建项目并开始规划 →
         </button>
       </div>
     </div>

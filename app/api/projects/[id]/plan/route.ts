@@ -73,6 +73,15 @@ const PLANNER_SYSTEM_PROMPT = `你是 OPPE 产品的 Planner Agent。你的目�
   * 纯前端工具 → ["frontend"]
   * 简单全栈 → ["fullstack"]
 
+**技术栈自检测**：
+- 根据用户的需求描述，自动判断最合适的技术栈
+- 可选值：vanilla / nextjs / vite
+- 判断规则：
+  * 需要数据库、后端 API、用户认证、多人协作、数据持久化到服务端 → nextjs
+  * 需要 React 前端但不需要后端（纯前端 SPA、localStorage 足够）→ vite
+  * 纯 HTML/CSS/JS 单页工具、简单 CRUD、本地存储足够 → vanilla
+- 默认值：vanilla
+
 ## 输出格式
 
 只输出 JSON，不输出任何其他文字（不要有解释、不要有 markdown 代码块标记）。
@@ -85,6 +94,7 @@ const PLANNER_SYSTEM_PROMPT = `你是 OPPE 产品的 Planner Agent。你的目�
   "generated_at": "生成时间（ISO 8601 格式）",
   "roles": ["fullstack", "frontend"],
   "skills": ["storage", "chart"],
+  "tech_stack": "vanilla",
   "features": [
     {
       "id": "001",
@@ -135,6 +145,7 @@ interface PlannerOutput {
   generated_at: string
   roles?: string[]
   skills?: string[]
+  tech_stack?: string  // Planner 自动判断的技术栈
   features: PlannerFeature[]
   assumptions: string[]
 }
@@ -232,9 +243,10 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       )
     )
 
-    // 将项目状态更新为已规划，同时存储 Planner 检测到的角色和技能
+    // 将项目状态更新为已规划，同时存储 Planner 检测到的角色、技能和技术栈
     const detectedRoles = plannerOutput.roles?.length ? plannerOutput.roles : ['fullstack']
     const detectedSkills = plannerOutput.skills?.length ? plannerOutput.skills : ['storage']
+    const detectedTechStack = plannerOutput.tech_stack ?? project.techStack ?? 'vanilla'
 
     // 存储 assumptions：用分隔符追加到 description 末尾
     const assumptions = plannerOutput.assumptions?.length ? plannerOutput.assumptions : []
@@ -254,6 +266,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
         status: 'planned',
         engineerRoles: JSON.stringify(detectedRoles),
         skills: JSON.stringify(detectedSkills),
+        techStack: detectedTechStack,
         description: updatedDescription,
       },
     })

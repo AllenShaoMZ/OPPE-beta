@@ -74,6 +74,17 @@ export default async function ProjectPage({ params }: ProjectPageProps) {
             </div>
           )}
 
+          {/* 显示 Planner 自动检测的技术栈 */}
+          {project.techStack && project.techStack !== 'vanilla' && (
+            <div className="mt-3 flex items-center gap-1.5">
+              <span className="text-xs text-gray-400">类型：</span>
+              <span className="text-xs px-2 py-0.5 rounded-full bg-green-100 text-green-700 font-medium">
+                {project.techStack === 'nextjs' ? 'Next.js 全栈' : project.techStack === 'vite' ? 'Vite + React' : '单页工具'}
+              </span>
+              <span className="text-xs text-gray-400 ml-1">🤖 自动判断</span>
+            </div>
+          )}
+
           {/* 显示 Planner 自动检测的工程师角色 */}
           {(() => {
             let roles: string[] = []
