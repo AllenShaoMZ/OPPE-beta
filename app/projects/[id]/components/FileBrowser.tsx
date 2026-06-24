@@ -12,6 +12,7 @@ interface FileEntry {
 interface FileNode {
   name: string
   path: string
+  ext: string
   isDir: boolean
   children: FileNode[]
 }
@@ -24,7 +25,7 @@ interface FileContent {
 }
 
 function buildTree(files: FileEntry[]): FileNode[] {
-  const root: FileNode = { name: '', path: '', isDir: true, children: [] }
+  const root: FileNode = { name: '', path: '', ext: '', isDir: true, children: [] }
 
   for (const file of files) {
     const parts = file.path.split('/')
@@ -40,6 +41,7 @@ function buildTree(files: FileEntry[]): FileNode[] {
         child = {
           name: part,
           path: nodePath,
+          ext: isLast ? getExt(part) : '',
           isDir: !isLast,
           children: [],
         }
@@ -62,6 +64,11 @@ function buildTree(files: FileEntry[]): FileNode[] {
   sortNodes(root.children)
 
   return root.children
+}
+
+function getExt(filename: string): string {
+  const dot = filename.lastIndexOf('.')
+  return dot > 0 ? filename.slice(dot).toLowerCase() : ''
 }
 
 function getFileIcon(ext: string): string {

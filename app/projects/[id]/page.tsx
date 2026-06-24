@@ -6,6 +6,7 @@ import { getSkill } from '@/lib/skills'
 import PlannerSection from './components/PlannerSection'
 import BuildHistory from './components/BuildHistory'
 import BuildReport from './components/BuildReport'
+import OutputFilesSection from './components/OutputFilesSection'
 import EditableTitle from './components/EditableTitle'
 
 interface ProjectPageProps {
@@ -159,6 +160,12 @@ export default async function ProjectPage({ params }: ProjectPageProps) {
 
         {project.status === 'completed' && (
           <BuildReport projectId={project.id} features={project.features} />
+        )}
+
+        {/* 📁 生成文件 — 构建完成后可查看输出文件 */}
+        {(project.status === 'completed' || project.status === 'partial' || project.status === 'failed') &&
+          (project as { outputDirectory?: string | null }).outputDirectory && (
+          <OutputFilesSection projectId={project.id} />
         )}
 
         {/* Feature 017：构建历史折叠区域 */}
