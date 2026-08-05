@@ -2,6 +2,8 @@
 
 > **Describe your idea in one sentence. OPPE builds the full application.**
 
+> 🌐 **Languages:** [English](README.md) · [中文](README.zh-CN.md)
+
 OPPE is an AI-driven platform that transforms natural language descriptions into fully functional, tested web applications. It orchestrates a pipeline of specialized AI agents — Planner, Builder, and QA — to break down your idea into features, generate production-ready code, and verify every feature works.
 
 ---
